@@ -320,6 +320,7 @@ function onListChange(cfg, items, validation) {
 
 // Start needs every list valid; say which ones are not.
 function updateStartState() {
+  if (game.started) return;
   const bad = LISTS.filter((c) => lobby.has(c.id) && !lobby.get(c.id).validation.ok);
   const notes = [];
   if (guests.size + 1 < MIN_PLAYERS) notes.push(`Need at least ${MIN_PLAYERS} players to start`);
@@ -421,7 +422,9 @@ function createRoom() {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'join' && typeof msg.name === 'string') {
         guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest' });
-        if (game.started) rebindHeatEntry(conn.peer, guests.get(conn.peer).name);
+        if (game.started && rebindHeatEntry(conn.peer, guests.get(conn.peer).name)) {
+          sendToGuests({ type: 'heats', heats: game.heats, heat: game.heat });
+        }
         broadcastLobby();
         for (const cfg of LISTS) {
           const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
@@ -505,6 +508,12 @@ function joinRoom() {
         if (!isValidSpin(msg, entry.items.length)) return;
         entry.spin = msg;
         runSpin(msg, msg.durationMs);
+      } else if (msg.type === 'heats') {
+        const heats = parseHeats(msg.heats, msg.heat);
+        if (!heats || !game.started) return;
+        game.heats = heats;
+        game.heat = msg.heat;
+        renderRole();
       } else if (msg.type === 'state') {
         applyState(msg);
       }
@@ -601,16 +610,23 @@ function parseHeats(heats, heat) {
 
 // Host: a guest (re)joined mid-game. If a heat entry has this name but its peer is
 // no longer connected, give that entry the new peer id so the phone keeps its role.
+// Returns true if an entry was rebound. Two players with the exact same name is an accepted edge case.
 function rebindHeatEntry(newId, name) {
-  if (game.heats.some((h) => h.some((p) => p.id === newId))) return;
+  if (game.heats.some((h) => h.some((p) => p.id === newId))) return false;
   const connected = (id) => id === peer.id || (guests.has(id) && id !== newId && guests.get(id).conn.open);
-  for (const h of game.heats) {
-    const entry = h.find((p) => p.name === name && !connected(p.id));
-    if (entry) {
-      entry.id = newId;
-      return;
-    }
+  const entries = game.heats.flat().filter((p) => p.name === name && p.id !== peer.id);
+  let entry = entries.find((p) => !connected(p.id));
+  if (!entry) {
+    // A reloaded phone's old connection can stay open for a while: treat it as stale.
+    entry = entries.find((p) => p.id !== newId && guests.has(p.id));
+    if (!entry) return false;
+    const stale = guests.get(entry.id);
+    guests.delete(entry.id);
+    stale.conn.close();
+    broadcastLobby();
   }
+  entry.id = newId;
+  return true;
 }
 
 // Show this phone's role for the current heat under the title.
@@ -619,6 +635,7 @@ function renderRole() {
   const heat = game.heats[game.heat];
   if (!heat) {
     el.textContent = '';
+    el.classList.remove('mixing', 'judging');
     return;
   }
   const myId = peer && peer.id;
