@@ -42,6 +42,11 @@ const LISTS = [SPIRIT_LIST, THEME_LIST];
 const SPIN_DURATION_MS = 4000;
 const MIN_PLAYERS = 2;
 
+// Round timer: host picks the length in the lobby; it is frozen at Start.
+const ROUND_MINUTES_OPTIONS = [2, 3, 4, 5, 6, 8, 10];
+const DEFAULT_ROUND_MINUTES = 5;
+const ROUND_STORAGE_KEY = 'wheel-of-pour-tune.roundMinutes';
+
 let peer = null;
 let isHost = false;
 let myName = '';
@@ -63,7 +68,10 @@ const lobby = new Map(); // id -> { items, validation }
 // spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms).
 // game.stage indexes LISTS. spinCount is host only.
 // game.heats = [[{ id, name }, ...], ...] (peer ids); game.heat = current heat index.
-const game = { started: false, stage: 0, lists: {}, spinCount: 0, heats: [], heat: 0 };
+const game = { started: false, stage: 0, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
+// game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
+// Lobby round time in seconds (host's choice, mirrored to players); copied to game.roundSec at Start.
+let lobbyRoundSec = DEFAULT_ROUND_MINUTES * 60;
 
 // Everyone: the wheel and the spin currently shown.
 let wheel = null;
@@ -224,13 +232,14 @@ function resetStageView() {
 
 // Spin and Next buttons (host only).
 function updateControls() {
-  $('btn-spin').disabled = spinning;
+  $('btn-spin').disabled = spinning || !!game.timer;
   const next = LISTS[game.stage + 1];
   $('btn-next').classList.toggle('hidden', !isHost || !next);
   if (next) {
     $('btn-next').textContent = `Next: ${next.wheelTitle.toLowerCase()}`;
     $('btn-next').disabled = !landed || spinning;
   }
+  updateTimerButton();
 }
 
 // The current wheel has stopped: show its result, or the summary card on the last stage.
@@ -276,6 +285,8 @@ function showGame(stage) {
   wheel.setItems(game.lists[cfg.id].items);
   currentSpinId = null;
   spinning = false;
+  stopTimer();
+  game.timer = null;
   resetStageView();
   $('btn-spin').classList.toggle('hidden', !isHost);
   showScreen('screen-game');
@@ -372,6 +383,8 @@ function nextWheel() {
 function stateMessage() {
   return {
     type: 'state',
+    roundSec: game.roundSec,
+    timer: game.timer ? { timerId: game.timer.timerId, durationMs: game.roundSec * 1000, remainingMs: Math.max(0, game.timer.endsAt - Date.now()) } : null,
     stage: currentCfg().id,
     heats: game.heats,
     heat: game.heat,
@@ -412,6 +425,7 @@ function createRoom() {
         }));
       }
     }
+    setupRoundTimeHost();
     showScreen('screen-lobby');
     broadcastLobby();
   });
@@ -430,6 +444,7 @@ function createRoom() {
           const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
           conn.send({ type: 'list', list: cfg.id, items });
         }
+        conn.send({ type: 'settings', roundSec: game.started ? game.roundSec : lobbyRoundSec });
         if (game.started) conn.send(stateMessage());
       }
     });
@@ -486,11 +501,16 @@ function joinRoom() {
           renderReadOnlyList(panels.get(cfg.id).body, msg.items);
           updateSummary(cfg, msg.items);
         }
+      } else if (msg.type === 'settings') {
+        if (isValidRoundSec(msg.roundSec)) showRoundTime(msg.roundSec);
+      } else if (msg.type === 'timer') {
+        onTimerMessage(msg);
       } else if (msg.type === 'start') {
         const lists = parseLists(msg.lists, false);
         if (!lists) return;
         const heats = parseHeats(msg.heats, msg.heat);
         if (!heats) return;
+        game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
         game.started = true;
         game.lists = lists;
         game.heats = heats;
@@ -542,11 +562,13 @@ function applyState(msg) {
   const stage = LISTS.findIndex((c) => c.id === msg.stage);
   const heats = parseHeats(msg.heats, msg.heat);
   if (!lists || stage < 0 || !heats) return;
+  game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
   game.started = true;
   game.lists = lists;
   game.heats = heats;
   game.heat = msg.heat;
   showGame(stage);
+  applyTimerState(msg.timer);
   const spin = lists[currentCfg().id].spin;
   if (!spin) return;
   const remaining = Number.isFinite(spin.remainingMs) ? spin.remainingMs : 0;
@@ -567,8 +589,123 @@ function startGame() {
   game.spinCount = 0;
   game.heats = buildHeats([{ id: peer.id, name: myName }, ...[...guests].map(([id, g]) => ({ id, name: g.name }))]);
   game.heat = 0;
-  sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
+  game.roundSec = lobbyRoundSec;
+  game.timerCount = 0;
+  sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
   showGame(0);
+}
+
+// ---------- round time (lobby) ----------
+
+function isValidRoundSec(sec) {
+  return Number.isInteger(sec) && ROUND_MINUTES_OPTIONS.includes(sec / 60);
+}
+
+function loadRoundMinutes() {
+  let n = NaN;
+  try { n = Number(localStorage.getItem(ROUND_STORAGE_KEY)); } catch (e) { /* storage unavailable */ }
+  return ROUND_MINUTES_OPTIONS.includes(n) ? n : DEFAULT_ROUND_MINUTES;
+}
+
+// Players: read-only line.
+function showRoundTime(sec) {
+  lobbyRoundSec = sec;
+  $('round-view').textContent = `Round time: ${sec / 60} min`;
+}
+
+// Host: build the select, restore the saved choice, broadcast changes.
+function setupRoundTimeHost() {
+  const select = $('round-select');
+  if (select.options.length === 0) {
+    for (const m of ROUND_MINUTES_OPTIONS) select.add(new Option(`${m} min`, String(m)));
+    select.addEventListener('change', () => {
+      const m = Number(select.value);
+      if (!ROUND_MINUTES_OPTIONS.includes(m)) return;
+      try { localStorage.setItem(ROUND_STORAGE_KEY, String(m)); } catch (e) { /* ignore */ }
+      lobbyRoundSec = m * 60;
+      sendToGuests({ type: 'settings', roundSec: lobbyRoundSec });
+    });
+  }
+  const m = loadRoundMinutes();
+  select.value = String(m);
+  lobbyRoundSec = m * 60;
+  $('round-host').classList.remove('hidden');
+  $('round-view').classList.add('hidden');
+}
+
+// ---------- round timer (game) ----------
+
+let timerInterval = null;
+
+function formatClock(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// Host only: show Start timer once the last wheel has landed and the timer is not yet running.
+function updateTimerButton() {
+  const show = isHost && game.started && isFinalStage() && landed && !spinning && !game.timer;
+  $('btn-timer').classList.toggle('hidden', !show);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+  $('timer').classList.add('hidden');
+  $('timer').classList.remove('done');
+}
+
+// Recompute from the end time every tick (no decrementing, so no drift).
+function tickTimer() {
+  if (!game.timer) return stopTimer();
+  const remaining = game.timer.endsAt - Date.now();
+  if (remaining > 0) {
+    $('timer-display').textContent = formatClock(remaining);
+    return;
+  }
+  clearInterval(timerInterval);
+  timerInterval = null;
+  $('timer-display').textContent = "Time's up!";
+  $('timer').classList.add('done');
+  if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]);
+}
+
+// Begin counting down on this phone; durationMs is the time left from now.
+function beginCountdown(timerId, durationMs) {
+  clearInterval(timerInterval);
+  game.timer = { timerId, endsAt: Date.now() + durationMs };
+  $('timer').classList.remove('hidden', 'done');
+  timerInterval = setInterval(tickTimer, 250);
+  tickTimer();
+  updateControls();
+}
+
+function startTimer() {
+  if (!isHost || !game.started || !isFinalStage() || !landed || spinning || game.timer) return;
+  const durationMs = game.roundSec * 1000;
+  const timerId = ++game.timerCount;
+  sendToGuests({ type: 'timer', timerId, durationMs });
+  beginCountdown(timerId, durationMs);
+}
+
+function isValidTimer(t) {
+  return t && typeof t === 'object' && Number.isFinite(t.timerId)
+    && Number.isFinite(t.durationMs) && t.durationMs >= 0 && t.durationMs <= 10 * 60 * 1000;
+}
+
+// Player: the host started the timer.
+function onTimerMessage(msg) {
+  if (!game.started || !isFinalStage() || !isValidTimer(msg)) return;
+  if (game.timer && game.timer.timerId === msg.timerId) return;
+  beginCountdown(msg.timerId, msg.durationMs);
+}
+
+// Player: late join or reconnect; remainingMs is the time left per the host.
+function applyTimerState(t) {
+  if (!isFinalStage() || !isValidTimer(t) || !Number.isFinite(t.remainingMs)) return;
+  beginCountdown(t.timerId, Math.min(Math.max(0, t.remainingMs), t.durationMs));
 }
 
 // ---------- heats and roles ----------
@@ -725,6 +862,7 @@ $('name-input').addEventListener('keydown', (e) => {
 $('btn-start').addEventListener('click', startGame);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-next').addEventListener('click', nextWheel);
+$('btn-timer').addEventListener('click', startTimer);
 
 (function applyInviteFromUrl() {
   const code = roomFromUrl();

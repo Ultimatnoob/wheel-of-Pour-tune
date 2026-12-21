@@ -39,6 +39,11 @@
       <ul id="player-list"></ul>
       <!-- One collapsible panel per list, built by app.js (editor for host, read-only for players). -->
       <div id="lists"></div>
+      <label id="round-host" class="round-row hidden">
+        Round time
+        <select id="round-select"></select>
+      </label>
+      <p id="round-view" class="round-view">Round time: 5 min</p>
       <button id="btn-start" class="hidden">Start game</button>
       <p id="start-msg" class="status error"></p>
       <p id="lobby-status" class="status">Waiting for players...</p>
@@ -51,11 +56,13 @@
       <div id="wheel-container"></div>
       <button id="btn-spin" class="hidden">Spin</button>
       <button id="btn-next" class="secondary hidden">Next</button>
+      <button id="btn-timer" class="hidden">Start timer</button>
       <div id="result" class="result empty">
         <p id="result-label" class="result-label"></p>
         <p id="result-name" class="result-name"></p>
       </div>
       <div id="summary" class="summary hidden"></div>
+      <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
       <p id="game-status" class="status"></p>
     </section>
   </main>
