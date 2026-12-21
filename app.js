@@ -383,6 +383,7 @@ function onListChange(cfg, items, validation) {
   updateSummary(cfg, items, !validation.ok);
   updateStartState();
   sendToGuests({ type: 'list', list: cfg.id, items });
+  if (isHost && lobbyWheels === 'custom') saveCustomList(cfg, items);
 }
 
 // Start needs every list valid; say which ones are not.
@@ -807,6 +808,9 @@ function setupRoundTimeHost() {
 
 // ---------- wheels selector (Home bar / Full bar / Custom) ----------
 
+// The host's Custom lists live under cfg.storageKey + '.custom', apart from the per-list keys
+// (which hold whatever is shown). While the choice is Custom, every change is saved there too.
+
 // Settings message for guests; roundSec defaults to the lobby choice, wheels is lobbyWheels.
 function settingsMessage(roundSec = lobbyRoundSec) { return { type: 'settings', roundSec, wheels: lobbyWheels }; }
 
@@ -818,6 +822,18 @@ function isValidWheels(w) {
 function showWheels(w) {
   lobbyWheels = w;
   $('wheels-view').textContent = `Wheels: ${WHEELS_LABELS[w]}`;
+}
+
+// Saved Custom list for one list config, or null if missing or invalid.
+function loadCustomList(cfg) {
+  return readSavedList(cfg.storageKey + '.custom');
+}
+
+// Empty lists are not written, so an emptied list never overwrites the last non-empty Custom list.
+function saveCustomList(cfg, items) {
+  const cleaned = cleanList(items).slice(0, LIST_ROWS_MAX);
+  if (cleaned.length === 0) return;
+  try { localStorage.setItem(cfg.storageKey + '.custom', JSON.stringify(cleaned)); } catch (e) { /* ignore */ }
 }
 
 function sameItems(a, b) {
@@ -842,9 +858,12 @@ function setWheels(w, broadcast) {
   if (broadcast) sendToGuests(settingsMessage());
 }
 
-// Any user edit of either list while on a preset switches to Custom (the edit is kept).
+// Any user edit of either list while on a preset switches to Custom (the edit is kept) and
+// replaces older Custom lists. Save both lists: the triggering change was handled on the preset.
 function onListEdit() {
-  if (lobbyWheels !== 'custom') setWheels('custom', true);
+  if (lobbyWheels === 'custom') return;
+  setWheels('custom', true);
+  for (const cfg of LISTS) saveCustomList(cfg, editors.get(cfg.id).getItems());
 }
 
 function setupWheelsHost() {
@@ -858,11 +877,25 @@ function setupWheelsHost() {
         // Set the choice first so the list changes below do not look like edits.
         setWheels(w, false);
         for (const cfg of LISTS) editors.get(cfg.id).setItems(w === 'home' ? cfg.defaults : cfg.fullBar);
+      } else {
+        // Restore saved Custom lists; lists without one keep what is shown and become Custom.
+        setWheels(w, false);
+        for (const cfg of LISTS) {
+          const saved = loadCustomList(cfg);
+          if (saved) editors.get(cfg.id).setItems(saved);
+          else saveCustomList(cfg, editors.get(cfg.id).getItems());
+        }
       }
       setWheels(w, true);
     });
   }
-  setWheels(initialWheels(), false);
+  const start = initialWheels();
+  setWheels(start, false);
+  if (start === 'custom') {
+    for (const cfg of LISTS) {
+      if (!loadCustomList(cfg)) saveCustomList(cfg, editors.get(cfg.id).getItems());
+    }
+  }
   $('wheels-host').classList.remove('hidden');
   $('wheels-view').classList.add('hidden');
 }
