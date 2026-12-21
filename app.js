@@ -49,6 +49,12 @@ const guests = new Map();
 // Player only: the connection to the host
 let hostConn = null;
 
+// Player page lifecycle. Leave the host as soon as the tab closes or reloads, so the host
+// drops us right away; skip bfcache page hides (persisted). Reload a page restored from
+// bfcache (iOS Safari) so it rejoins instead of sitting dead; ?room= keeps the code.
+window.addEventListener('pagehide', (e) => { if (e.persisted) return; if (!isHost && hostConn) hostConn.close(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted && !isHost && hostConn) location.reload(); });
+
 // Lobby panels, one per list: id -> { cfg, summary, body }
 const panels = new Map();
 // Host only: list editors and each list's current lobby state.
@@ -499,8 +505,18 @@ function createRoom() {
       }
     });
 
-    conn.on('close', () => {
-      if (guests.delete(conn.peer)) broadcastLobby();
+    // Only remove the entry if it still belongs to this conn: a rejoin under the same
+    // peer id, or rebindHeatEntry, may already have replaced or deleted it.
+    const dropGuest = () => {
+      const g = guests.get(conn.peer);
+      if (g && g.conn === conn && guests.delete(conn.peer)) broadcastLobby();
+    };
+    conn.on('close', dropGuest);
+    conn.on('error', (err) => console.warn('guest connection error', err));
+    // PeerJS never emits 'close' when the remote tab dies without a goodbye.
+    watchConnection(conn, () => {
+      conn.close();
+      dropGuest(); // idempotent; covers the case where 'close' is not emitted
     });
   });
 
@@ -513,6 +529,32 @@ function createRoom() {
     }
     setStatus('home-status', `Could not create room (${err.type}).`, true);
   });
+}
+
+// ---------- connection watch ----------
+
+// Call onDead once if the connection's RTCPeerConnection reaches 'failed' or 'closed'.
+// 'disconnected' is ignored: backgrounded phones hit it and recover.
+function watchConnection(conn, onDead) {
+  let fired = false;
+  let attached = false;
+  const attach = () => {
+    const pc = conn.peerConnection;
+    if (!pc || attached) return;
+    attached = true;
+    const check = () => {
+      if (fired) return;
+      const state = pc.connectionState !== undefined ? pc.connectionState : pc.iceConnectionState;
+      if (state === 'failed' || state === 'closed') {
+        fired = true;
+        onDead();
+      }
+    };
+    pc.addEventListener('connectionstatechange', check);
+    pc.addEventListener('iceconnectionstatechange', check);
+  };
+  attach();
+  conn.on('open', attach);
 }
 
 // ---------- player ----------
@@ -602,9 +644,15 @@ function joinRoom() {
       }
     });
 
-    hostConn.on('close', () => {
+    const onHostGone = () => {
       setStatus('lobby-status', 'Disconnected from the host.', true);
       setStatus('game-status', 'Disconnected from the host.', true);
+    };
+    hostConn.on('close', onHostGone);
+    // PeerJS never emits 'close' when the host vanishes without a goodbye.
+    watchConnection(hostConn, () => {
+      hostConn.close();
+      onHostGone();
     });
   });
 
