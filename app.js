@@ -15,16 +15,7 @@ const SPIRIT_LIST = {
   noun: 'spirit',
   summaryLabel: 'Spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
-  defaults: [
-    'Whiskey (bourbon or rye)',
-    'Gin',
-    'Vodka',
-    'Agave (tequila or mezcal)',
-    'Sugarcane (white rum, dark rum, or cachaça)',
-    'Brandy/Cognac',
-    'Amaro (Montenegro, Averna, Nonino, Cynar)',
-    'Wild card',
-  ],
+  defaults: ['Vodka', 'Rum', 'Tequila', 'Whiskey'],
 };
 const THEME_LIST = {
   id: 'theme',
@@ -32,7 +23,12 @@ const THEME_LIST = {
   noun: 'theme',
   summaryLabel: 'Theme',
   storageKey: 'wheel-of-pour-tune.themes',
-  defaults: ['Tiki', 'Brunch', 'Dessert', 'Holiday', 'Sour', 'Spirit-forward', 'Low-ABV', 'Color challenge'],
+  defaults: [
+    'Citrusy (lemon, lime, orange)',
+    'Tropical (pineapple, coconut, juice-forward)',
+    'Dessert (coffee, chocolate, nut liqueurs)',
+    'Cozy winter (cinnamon, apple, ginger, warm spice)',
+  ],
 };
 const LISTS = [SPIRIT_LIST, THEME_LIST];
 const SPIN_DURATION_MS = 4000;
@@ -157,7 +153,7 @@ function buildPanels() {
   }
 }
 
-// "Themes · 8 themes"; marked invalid (host) so a problem shows while the panel is closed.
+// "Themes · 4 themes"; marked invalid (host) so a problem shows while the panel is closed.
 function updateSummary(cfg, items, invalid = false) {
   const p = panels.get(cfg.id);
   const n = items ? items.length : 0;

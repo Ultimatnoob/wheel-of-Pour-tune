@@ -6,7 +6,7 @@
 
 const LIST_MIN = 2;
 const LIST_MAX = 12;
-const LIST_IDEAL_MIN = 6;
+const LIST_IDEAL_MIN = 4;
 const LIST_IDEAL_MAX = 8;
 const LIST_ITEM_MAXLEN = 60;
 const LIST_ROWS_MAX = 20; // editor rows allowed (so the "12 max" error can be seen)

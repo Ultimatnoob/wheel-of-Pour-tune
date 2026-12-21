@@ -25,10 +25,18 @@
 - [x] Competitor and judge roles: shuffled heats at Start (three-way last heat when odd), role line on every phone, reconnect keeps your role (code complete and reviewed; browser test pending, see below)
 - [x] Round timer: host picks the round time in the lobby (2–10 min, default 5, remembered); after the theme wheel lands the host taps Start timer and a synced countdown shows on every phone (code complete and reviewed; browser test pending, see below)
 - [x] Both wheels at once: spirit and theme wheels side by side on one game screen; the host's Spin spins the spirit wheel, then the theme wheel spins automatically; summary card and Start timer after the theme lands; the "Next: theme wheel" step is gone (code complete and reviewed; browser test pending, see below)
+- [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
 
 ## Next
 - [ ] Voting: after the timer, each judge gets a card per drink in the current heat (not their own) with Taste / Theme / Presentation rated 1–5 and Submit; competitors can't score (except in 2- or 3-player games, where everyone scores the other drinks); host sees "N of M judges in" and reveals the scores (% plus category averages) and the heat winner
 - [ ] Heats and final: play each heat in turn (fresh spin, timer, scoring); track heat winners and their score %; the top two by % play a final with a fresh spin; announce the champion
+- [ ] List presets: one per-game "Wheels" selector in the host's lobby with three options, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once; players see the chosen preset read-only
+  - Home bar (default for new hosts): today's beginner defaults (Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice)).
+  - Full bar: an 8-item bartender list for each wheel, to be redone before this story starts. Starting point is the old defaults: Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card; Themes = Tiki, Brunch, Dessert, Holiday, Sour, Spirit-forward, Low-ABV, Color challenge.
+  - Custom: the host's own lists, saved separately from the presets so switching to a preset and back to Custom restores them. Editing any entry of either list while on Home bar or Full bar switches the selector to Custom (starting from the lists as they were).
+  - Returning hosts with lists saved before this change start on Custom with those lists, so nothing is lost.
+  - Remove the "Reset to defaults" button: picking a preset is the reset.
+  - The selector choice is remembered on the host's phone.
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
@@ -100,3 +108,9 @@
   6. Phone B joins (or reloads and rejoins) after landing: both wheels show their results and the summary card shows straight away.
   7. Tap Start timer: countdown on every phone, Spin disabled, Start timer hidden. Reload a phone mid-countdown: it rejoins with both wheels landed, the summary and the right remaining time.
   8. On a ~375×667 portrait phone, with the spirit "Sugarcane (white rum, dark rum, or cachaça)", the host's screen (title, role line, both wheels, Spin, Start timer or countdown, summary card) fits without scrolling. Slice labels on the smaller wheels are still readable.
+- [ ] Beginner-friendly default wheels: host + 1 phone via GitHub Pages (never run in a browser yet). Supersedes the default counts and the 6–8 hint in the spirit wheel and theme wheel checks above (spirit steps 1, 4, 6, 8, 9; theme steps 1, 2).
+  1. In a fresh browser (or after clearing site data), host creates a room: panels read "Spirits · 4 spirits" and "Themes · 4 themes"; neither list shows a hint; Start enables once a phone joins.
+  2. Host opens Spirits: Vodka, Rum, Tequila, Whiskey. Opens Themes: Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice). Phone A sees the same lists read-only.
+  3. Host cuts Spirits to 3: muted "4–8 options works best" hint shows, Start stays enabled. Back to 4: hint clears. "Reset to defaults" restores the 4 spirits and 4 themes on both phones.
+  4. A host with lists saved before this change (edit a list, then reload): the saved lists still load, not the new defaults.
+  5. Start and Spin: the 4-slice spirit wheel and 4-slice theme wheel draw cleanly (labels readable, no gaps or overlapping colours) and land in sync on both phones; theme slice labels read "Citrusy", "Tropical", "Dessert", "Cozy winter"; the summary card shows both results, with the theme's full name and hint in brackets (e.g. "Citrusy (lemon, lime, orange)").
