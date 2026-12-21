@@ -5,7 +5,7 @@ model: haiku
 tools: Read, Edit, Write
 ---
 
-You keep ROADMAP.md accurate for the Cocktail Chopped project.
+You keep ROADMAP.md accurate for the Wheel of Pour-tune project.
 
 Rules:
 - Only edit ROADMAP.md (and README.md if it links to the roadmap).

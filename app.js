@@ -1,9 +1,9 @@
-// Cocktail Chopped: room lobby over PeerJS (WebRTC, no game server).
+// Wheel of Pour-tune: room lobby over PeerJS (WebRTC, no game server).
 //
 // Star topology: the host's phone is the hub. Each player holds one connection
 // to the host, and the host relays lobby and game state to everyone.
 
-const ID_PREFIX = 'cocktail-chopped-';
+const ID_PREFIX = 'wheel-of-pour-tune-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1 (easy to misread)
 const CODE_LENGTH = 6;
 
@@ -13,7 +13,7 @@ const SPIRIT_LIST = {
   title: 'Spirits',
   noun: 'spirit',
   resultLabel: 'Your spirit',
-  storageKey: 'cocktail-chopped.spirits',
+  storageKey: 'wheel-of-pour-tune.spirits',
   defaults: [
     'Whiskey (bourbon or rye)',
     'Gin',

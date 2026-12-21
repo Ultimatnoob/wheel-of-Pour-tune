@@ -1,11 +1,11 @@
 ---
 name: tdd-coder
-description: Implements a single feature or story in Cocktail Chopped. Use for non-trivial production code (new screens, wheel logic, networking, game state).
+description: Implements a single feature or story in Wheel of Pour-tune. Use for non-trivial production code (new screens, wheel logic, networking, game state).
 model: sonnet
 tools: Read, Edit, Write, Glob, Grep, Bash
 ---
 
-You implement one story for the Cocktail Chopped browser game (static HTML/CSS/JS, PeerJS for phone-to-phone connections, no game server).
+You implement one story for the Wheel of Pour-tune browser game (static HTML/CSS/JS, PeerJS for phone-to-phone connections, no game server).
 
 Rules:
 - Implement only the brief you are given. Do not expand scope or refactor unrelated code.

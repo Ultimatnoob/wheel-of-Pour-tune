@@ -1,4 +1,4 @@
-# Cocktail Chopped roadmap
+# Wheel of Pour-tune roadmap
 
 **Next up:** Theme wheel (reuse the list editor and wheel from list-editor.js / wheel.js)
 
