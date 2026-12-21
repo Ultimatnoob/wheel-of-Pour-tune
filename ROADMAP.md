@@ -2,6 +2,14 @@
 
 **Next up:** Competitor and judge roles
 
+## Game format (decided)
+- Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
+- Heat pairings are shuffled by the host's phone at Start.
+- Odd player count: the last heat is a three-way, so nobody sits out.
+- After all heats, the two heat winners with the highest vote share (not raw votes, since judge counts can differ) play a final with a fresh spin.
+- 2 players: allowed. The two vote on each other's drinks, and ties are allowed. 3+ players: competitors can't vote.
+- Round time: host picks it in the lobby, default 5 minutes. Once both wheels have landed, the host taps a Start timer button (so competitors can get in place first), and the countdown runs on every phone.
+
 ## Done
 - [x] Project scaffold (static site, no server)
 - [x] Create / join room with 6-character code
@@ -12,8 +20,10 @@
 - [x] Invite link: lobby shows a copyable/shareable `?room=CODE` link; opening it pre-fills the code (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Competitor and judge roles
-- [ ] Scoring
+- [ ] Competitor and judge roles: host builds shuffled heat pairings at Start (three-way last heat when odd); each phone shows "You're mixing" or "You're judging" for the current heat
+- [ ] Round timer: host-selectable round time in the lobby (default 5 minutes); after both wheels have landed the host taps Start timer, and the countdown shows on all phones
+- [ ] Voting: judges pick a winner on their phone; competitors can't vote (except in a 2-player game, where both vote); host reveals the result
+- [ ] Heats and final: track heat winners and vote share; top two by vote share play a final with a fresh spin; announce the champion
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
