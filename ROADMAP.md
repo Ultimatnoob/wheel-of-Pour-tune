@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Theme wheel (reuse the list editor and wheel from list-editor.js / wheel.js)
+**Next up:** Competitor and judge roles
 
 ## Done
 - [x] Project scaffold (static site, no server)
@@ -8,9 +8,9 @@
 - [x] Shared lobby and player list
 - [x] Host starts game (placeholder screen)
 - [x] Spirit wheel with host-editable spirit list (code complete and reviewed; browser test pending, see below)
+- [x] Theme wheel with host-editable theme list (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Theme wheel (reuse the list editor and wheel from list-editor.js / wheel.js)
 - [ ] Competitor and judge roles
 - [ ] Scoring
 
@@ -28,3 +28,15 @@
   9. Host taps Spin: all phones animate about 4s, land on the same slice at about the same time, and show the full name (e.g. "Sugarcane (white rum, dark rum, or cachaça)") in large text. Spin is disabled while spinning; spin again works.
   10. After a spin lands, a third phone joins: it goes straight to the wheel at the landed position with the result shown. Spin again and have a phone reload and rejoin mid-spin: it animates the remainder, then shows the result.
   11. On a ~375×667 portrait phone, heading, wheel, Spin and result fit without scrolling. Try a 60-character entry name.
+- [ ] Theme wheel: host + 2 phones via GitHub Pages (never run in a browser yet)
+  1. Host creates a room. Lobby shows two collapsed panels, "Spirits · 8 spirits" and "Themes · 8 themes", then the player list stays visible and Start is easy to reach. No message under Start.
+  2. Host opens Themes: the 8 defaults (Tiki … Color challenge). Rename, add and remove entries; blanks are ignored; outside 6–8 the "6–8 options works best" hint shows; "Reset to defaults" restores the 8. The panel summary count updates live. Collapse and reopen both panels.
+  3. Host cuts Themes to 1 entry and collapses it: its summary turns red, Start is disabled and the line under Start reads "Themes: Add at least 2 themes to start". Break Spirits too: both lists are named. Fix both: Start enables and the message clears.
+  4. Phones A and B join: both panels show read-only and update live (contents and counts) while the host edits either list.
+  5. Host taps Start: every phone shows the "Spirit wheel"; only the host has Spin, and the host's "Next: theme wheel" is disabled.
+  6. Host spins: all phones land on the same slice and show "Your spirit" + full name. Next enables after landing and is disabled while spinning. Re-spin the spirit: the new result shows on all phones.
+  7. Host taps "Next: theme wheel": every phone shows a fresh, unspun "Theme wheel"; the host has no Next button.
+  8. Host spins the theme: on landing every phone shows a summary card in large text, "Spirit: <full name>" and "Theme: <full name>". Re-spin the theme: the card hides while spinning, then shows the new theme. On a ~375×667 portrait phone the wheel, Spin and summary card fit without scrolling.
+  9. Mid-game joins (a third phone, or a phone reloading and rejoining): on the spirit wheel before and after a spin; on the theme wheel before its spin (then follows the host's spin); during a theme spin (animates the remainder); after the theme landed (shows the landed wheel and the summary card with both results).
+  10. Edit both lists, reload the host page, create a new room: both edited lists are pre-filled. A spirit list saved before this change still loads.
+  11. A player whose connection to the host drops mid-game sees "Disconnected from the host." on the game screen.

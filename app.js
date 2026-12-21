@@ -7,11 +7,14 @@ const ID_PREFIX = 'wheel-of-pour-tune-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1 (easy to misread)
 const CODE_LENGTH = 6;
 
-// A list wheel is described by a config. The theme wheel will add a second one.
+// A list wheel is described by a config. LISTS is the order of the wheels in a game:
+// a stage is an index into LISTS. Nothing else in this file names a specific list.
 const SPIRIT_LIST = {
   id: 'spirit',
   title: 'Spirits',
   noun: 'spirit',
+  wheelTitle: 'Spirit wheel',
+  summaryLabel: 'Spirit',
   resultLabel: 'Your spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
   defaults: [
@@ -25,6 +28,17 @@ const SPIRIT_LIST = {
     'Wild card',
   ],
 };
+const THEME_LIST = {
+  id: 'theme',
+  title: 'Themes',
+  noun: 'theme',
+  wheelTitle: 'Theme wheel',
+  summaryLabel: 'Theme',
+  resultLabel: 'Your theme',
+  storageKey: 'wheel-of-pour-tune.themes',
+  defaults: ['Tiki', 'Brunch', 'Dessert', 'Holiday', 'Sour', 'Spirit-forward', 'Low-ABV', 'Color challenge'],
+};
+const LISTS = [SPIRIT_LIST, THEME_LIST];
 const SPIN_DURATION_MS = 4000;
 
 let peer = null;
@@ -37,17 +51,23 @@ const guests = new Map();
 // Player only: the connection to the host
 let hostConn = null;
 
-// Host only: list editor, and the game state kept for late joiners.
-// game.spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms)
-let listEditor = null;
-let lobbyItems = SPIRIT_LIST.defaults.slice();
-const game = { started: false, items: null, spin: null, spinCount: 0 };
+// Lobby panels, one per list: id -> { cfg, summary, body }
+const panels = new Map();
+// Host only: list editors and each list's current lobby state.
+const editors = new Map(); // id -> { getItems }
+const lobby = new Map(); // id -> { items, validation }
+
+// Every phone keeps this mirror so it can build the summary; the host also uses it
+// for late joiners. game.lists[id] = { items, spin } with
+// spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms).
+// game.stage indexes LISTS. spinCount is host only.
+const game = { started: false, stage: 0, lists: {}, spinCount: 0 };
 
 // Everyone: the wheel and the spin currently shown.
 let wheel = null;
 let currentSpinId = null;
 let spinning = false;
-let gameItems = null; // the frozen list this phone's wheel shows
+let landed = false; // the current stage's wheel has stopped on a result
 
 // ---------- helpers ----------
 
@@ -73,6 +93,10 @@ function randomCode() {
 
 function cleanName(raw) {
   return raw.trim().slice(0, 20);
+}
+
+function listById(id) {
+  return LISTS.find((c) => c.id === id) || null;
 }
 
 // ---------- lobby rendering ----------
@@ -108,6 +132,31 @@ function broadcastLobby() {
   sendToGuests({ type: 'lobby', players });
 }
 
+// One collapsed <details> per list, built from LISTS. Safe to call twice.
+function buildPanels() {
+  if (panels.size > 0) return;
+  const root = $('lists');
+  root.textContent = '';
+  for (const cfg of LISTS) {
+    const details = document.createElement('details');
+    details.className = 'list-panel';
+    const summary = document.createElement('summary');
+    summary.textContent = cfg.title;
+    const body = document.createElement('div');
+    details.append(summary, body);
+    root.appendChild(details);
+    panels.set(cfg.id, { cfg, summary, body });
+  }
+}
+
+// "Themes · 8 themes"; marked invalid (host) so a problem shows while the panel is closed.
+function updateSummary(cfg, items, invalid = false) {
+  const p = panels.get(cfg.id);
+  const n = items ? items.length : 0;
+  p.summary.textContent = items ? `${cfg.title} \u00b7 ${n} ${cfg.noun}${n === 1 ? '' : 's'}` : cfg.title;
+  p.summary.classList.toggle('invalid', invalid);
+}
+
 // ---------- list + wheel (shared by host and players) ----------
 
 // Strict: a list a game can start with.
@@ -135,50 +184,114 @@ function isValidSpin(spin, count) {
     && Number.isFinite(spinId);
 }
 
-function showResult(name) {
-  $('result-label').textContent = SPIRIT_LIST.resultLabel;
-  $('result-name').textContent = name;
-  $('result').classList.remove('empty');
+// Parse a 'start' or 'state' lists array into { id: { items, spin } }, or null if invalid.
+// Every list must appear exactly once.
+function parseLists(arr, withSpin) {
+  if (!Array.isArray(arr) || arr.length !== LISTS.length) return null;
+  const out = {};
+  for (const e of arr) {
+    if (!e || typeof e !== 'object') return null;
+    const cfg = listById(e.list);
+    if (!cfg || out[cfg.id] || !isValidItems(e.items)) return null;
+    let spin = null;
+    if (withSpin && e.spin != null) {
+      if (!isValidSpin(e.spin, e.items.length)) return null;
+      spin = e.spin;
+    }
+    out[cfg.id] = { items: e.items.slice(), spin };
+  }
+  return out;
 }
 
-function hideResult() {
+function currentCfg() {
+  return LISTS[game.stage];
+}
+
+function isFinalStage() {
+  return game.stage === LISTS.length - 1;
+}
+
+function resetStageView() {
+  landed = false;
   $('result').classList.add('empty');
+  $('result').classList.remove('hidden');
+  $('summary').classList.add('hidden');
+  updateControls();
+}
+
+// Spin and Next buttons (host only).
+function updateControls() {
+  $('btn-spin').disabled = spinning;
+  const next = LISTS[game.stage + 1];
+  $('btn-next').classList.toggle('hidden', !isHost || !next);
+  if (next) {
+    $('btn-next').textContent = `Next: ${next.wheelTitle.toLowerCase()}`;
+    $('btn-next').disabled = !landed || spinning;
+  }
+}
+
+// The current wheel has stopped: show its result, or the summary card on the last stage.
+function showLanded() {
+  landed = true;
+  const cfg = currentCfg();
+  const entry = game.lists[cfg.id];
+  if (isFinalStage()) {
+    const box = $('summary');
+    box.textContent = '';
+    for (const c of LISTS) {
+      const e = game.lists[c.id];
+      if (!e || !e.spin) continue;
+      const line = document.createElement('p');
+      line.className = 'summary-line';
+      line.textContent = `${c.summaryLabel}: ${e.items[e.spin.index]}`;
+      box.appendChild(line);
+    }
+    $('result').classList.add('empty');
+    $('result').classList.add('hidden');
+    box.classList.remove('hidden');
+  } else {
+    $('result-label').textContent = cfg.resultLabel;
+    $('result-name').textContent = entry.items[entry.spin.index];
+    $('result').classList.remove('empty');
+    $('result').classList.remove('hidden');
+  }
+  updateControls();
 }
 
 function setSpinning(value) {
   spinning = value;
-  $('btn-spin').disabled = value;
+  updateControls();
 }
 
-// Show the game screen with a fresh wheel for these items.
-function showGame(items) {
+// Show the game screen with a fresh, unspun wheel for this stage.
+function showGame(stage) {
   if (!wheel) wheel = createWheel($('wheel-container'));
-  $('game-title').textContent = `${SPIRIT_LIST.title} wheel`;
-  gameItems = items.slice();
-  wheel.setItems(items);
+  game.stage = stage;
+  const cfg = currentCfg();
+  $('game-title').textContent = cfg.wheelTitle;
+  wheel.setItems(game.lists[cfg.id].items);
   currentSpinId = null;
-  setSpinning(false);
-  hideResult();
+  spinning = false;
+  resetStageView();
   $('btn-spin').classList.toggle('hidden', !isHost);
   showScreen('screen-game');
 }
 
-// Animate (or jump to) a spin on this phone. durationMs 0 = already landed.
-function runSpin(items, spin, durationMs) {
+// Animate (or jump to) a spin of the current stage's list. durationMs 0 = already landed.
+function runSpin(spin, durationMs) {
   currentSpinId = spin.spinId;
-  const name = items[spin.index];
   if (durationMs <= 0) {
     wheel.showAt(spin.index, spin.offset);
     setSpinning(false);
-    showResult(name);
+    showLanded();
     return;
   }
-  hideResult();
+  resetStageView();
   setSpinning(true);
   wheel.spinTo({ index: spin.index, offset: spin.offset, turns: spin.turns, durationMs }).then((finished) => {
     if (!finished || currentSpinId !== spin.spinId) return;
     setSpinning(false);
-    showResult(name);
+    showLanded();
   });
 }
 
@@ -194,10 +307,18 @@ function randomInt(max) {
   return buf[0] % max;
 }
 
-function onListChange(items, validation) {
-  lobbyItems = items;
-  $('btn-start').disabled = !validation.ok;
-  sendToGuests({ type: 'list', list: SPIRIT_LIST.id, items });
+function onListChange(cfg, items, validation) {
+  lobby.set(cfg.id, { items, validation });
+  updateSummary(cfg, items, !validation.ok);
+  updateStartState();
+  sendToGuests({ type: 'list', list: cfg.id, items });
+}
+
+// Start needs every list valid; say which ones are not.
+function updateStartState() {
+  const bad = LISTS.filter((c) => lobby.has(c.id) && !lobby.get(c.id).validation.ok);
+  $('btn-start').disabled = bad.length > 0 || lobby.size < LISTS.length;
+  setStatus('start-msg', bad.map((c) => `${c.title}: ${lobby.get(c.id).validation.error}`).join(' \u00b7 '), true);
 }
 
 function sendToGuests(msg) {
@@ -208,36 +329,53 @@ function sendToGuests(msg) {
 
 function spinWheel() {
   if (!isHost || !game.started || spinning) return;
-  const n = game.items.length;
+  const cfg = currentCfg();
+  const entry = game.lists[cfg.id];
   const spin = {
-    index: randomInt(n),
+    index: randomInt(entry.items.length),
     offset: 0.2 + 0.6 * (randomInt(1000001) / 1000000),
     turns: 5 + randomInt(3),
     spinId: ++game.spinCount,
     endsAt: Date.now() + SPIN_DURATION_MS,
   };
-  game.spin = spin;
+  entry.spin = spin;
   sendToGuests({
     type: 'spin',
-    list: SPIRIT_LIST.id,
+    list: cfg.id,
     index: spin.index,
     offset: spin.offset,
     turns: spin.turns,
     durationMs: SPIN_DURATION_MS,
     spinId: spin.spinId,
   });
-  runSpin(game.items, spin, SPIN_DURATION_MS);
+  runSpin(spin, SPIN_DURATION_MS);
+}
+
+// Host: move every phone to the next wheel (only once the current one has landed).
+function nextWheel() {
+  if (!isHost || !game.started || spinning || !landed || game.stage + 1 >= LISTS.length) return;
+  const next = LISTS[game.stage + 1];
+  game.lists[next.id].spin = null;
+  sendToGuests({ type: 'stage', list: next.id });
+  showGame(game.stage + 1);
 }
 
 // What a late joiner needs to catch up with the game.
 function stateMessage() {
-  let spin = null;
-  if (game.spin) {
-    const { index, offset, turns, spinId, endsAt } = game.spin;
-    // Send time remaining, not endsAt: phone clocks differ.
-    spin = { index, offset, turns, spinId, durationMs: SPIN_DURATION_MS, remainingMs: Math.max(0, endsAt - Date.now()) };
-  }
-  return { type: 'state', list: SPIRIT_LIST.id, items: game.items, spin };
+  return {
+    type: 'state',
+    stage: currentCfg().id,
+    lists: LISTS.map((cfg) => {
+      const entry = game.lists[cfg.id];
+      let spin = null;
+      if (entry.spin) {
+        const { index, offset, turns, spinId, endsAt } = entry.spin;
+        // Send time remaining, not endsAt: phone clocks differ.
+        spin = { index, offset, turns, spinId, durationMs: SPIN_DURATION_MS, remainingMs: Math.max(0, endsAt - Date.now()) };
+      }
+      return { list: cfg.id, items: entry.items, spin };
+    }),
+  };
 }
 
 function createRoom() {
@@ -254,9 +392,14 @@ function createRoom() {
   peer.on('open', () => {
     $('room-code').textContent = roomCode;
     $('btn-start').classList.remove('hidden');
-    $('list-editor').classList.remove('hidden');
-    if (!listEditor) {
-      listEditor = createListEditor($('list-editor'), SPIRIT_LIST, { onChange: onListChange });
+    if (panels.size === 0) {
+      buildPanels();
+      for (const cfg of LISTS) {
+        editors.set(cfg.id, createListEditor(panels.get(cfg.id).body, cfg, {
+          showTitle: false,
+          onChange: (items, validation) => onListChange(cfg, items, validation),
+        }));
+      }
     }
     showScreen('screen-lobby');
     broadcastLobby();
@@ -269,8 +412,10 @@ function createRoom() {
       if (msg.type === 'join' && typeof msg.name === 'string') {
         guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest' });
         broadcastLobby();
-        const items = game.started ? game.items : lobbyItems;
-        conn.send({ type: 'list', list: SPIRIT_LIST.id, items });
+        for (const cfg of LISTS) {
+          const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
+          conn.send({ type: 'list', list: cfg.id, items });
+        }
         if (game.started) conn.send(stateMessage());
       }
     });
@@ -312,28 +457,46 @@ function joinRoom() {
     hostConn.on('open', () => {
       hostConn.send({ type: 'join', name: myName });
       $('room-code').textContent = code;
-      $('list-readonly-title').textContent = SPIRIT_LIST.title;
-      $('list-readonly').classList.remove('hidden');
+      buildPanels();
       showScreen('screen-lobby');
     });
 
     hostConn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'lobby' && Array.isArray(msg.players)) renderPlayers(msg.players);
-      if (msg.list !== SPIRIT_LIST.id) return; // other lists (e.g. theme) are handled later
-      if (msg.type === 'list' && isValidLobbyItems(msg.items)) {
-        renderReadOnlyList($('list-readonly-items'), msg.items);
-      } else if (msg.type === 'start' && isValidItems(msg.items)) {
-        showGame(msg.items);
-      } else if (msg.type === 'spin' && wheel && gameItems && isValidSpin(msg, gameItems.length)) {
-        runSpin(gameItems, msg, msg.durationMs);
-      } else if (msg.type === 'state' && isValidItems(msg.items)) {
+      if (msg.type === 'lobby' && Array.isArray(msg.players)) {
+        renderPlayers(msg.players);
+      } else if (msg.type === 'list') {
+        const cfg = listById(msg.list);
+        if (cfg && isValidLobbyItems(msg.items)) {
+          renderReadOnlyList(panels.get(cfg.id).body, msg.items);
+          updateSummary(cfg, msg.items);
+        }
+      } else if (msg.type === 'start') {
+        const lists = parseLists(msg.lists, false);
+        if (!lists) return;
+        game.started = true;
+        game.lists = lists;
+        showGame(0);
+      } else if (msg.type === 'stage') {
+        const idx = LISTS.findIndex((c) => c.id === msg.list);
+        if (idx < 0 || !game.started) return;
+        game.lists[msg.list].spin = null;
+        showGame(idx);
+      } else if (msg.type === 'spin') {
+        const cfg = listById(msg.list);
+        if (!cfg || !wheel || !game.started || cfg !== currentCfg()) return;
+        const entry = game.lists[cfg.id];
+        if (!isValidSpin(msg, entry.items.length)) return;
+        entry.spin = msg;
+        runSpin(msg, msg.durationMs);
+      } else if (msg.type === 'state') {
         applyState(msg);
       }
     });
 
     hostConn.on('close', () => {
       setStatus('lobby-status', 'Disconnected from the host.', true);
+      setStatus('game-status', 'Disconnected from the host.', true);
     });
   });
 
@@ -350,23 +513,32 @@ function joinRoom() {
 
 // Player: catch up with a game already in progress (join or reconnect).
 function applyState(msg) {
-  showGame(msg.items);
-  const spin = msg.spin;
-  if (!spin || !isValidSpin(spin, msg.items.length)) return;
+  const lists = parseLists(msg.lists, true);
+  const stage = LISTS.findIndex((c) => c.id === msg.stage);
+  if (!lists || stage < 0) return;
+  game.started = true;
+  game.lists = lists;
+  showGame(stage);
+  const spin = lists[currentCfg().id].spin;
+  if (!spin) return;
   const remaining = Number.isFinite(spin.remainingMs) ? spin.remainingMs : 0;
-  runSpin(gameItems, spin, remaining > 0 ? Math.max(remaining, 300) : 0);
+  runSpin(spin, remaining > 0 ? Math.max(remaining, 300) : 0);
 }
 
 function startGame() {
-  if (!listEditor) return;
-  const items = listEditor.getItems();
-  if (!validateList(items, SPIRIT_LIST.noun).ok) return;
-  // Freeze the list: later edits do not affect this game.
+  if (!isHost || editors.size < LISTS.length) return;
+  const lists = {};
+  for (const cfg of LISTS) {
+    const items = editors.get(cfg.id).getItems();
+    if (!validateList(items, cfg.noun).ok) return;
+    lists[cfg.id] = { items, spin: null };
+  }
+  // Freeze the lists: later edits do not affect this game.
   game.started = true;
-  game.items = items;
-  game.spin = null;
-  sendToGuests({ type: 'start', list: SPIRIT_LIST.id, items });
-  showGame(items);
+  game.lists = lists;
+  game.spinCount = 0;
+  sendToGuests({ type: 'start', lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
+  showGame(0);
 }
 
 // ---------- wiring ----------
@@ -375,3 +547,4 @@ $('btn-create').addEventListener('click', createRoom);
 $('btn-join').addEventListener('click', joinRoom);
 $('btn-start').addEventListener('click', startGame);
 $('btn-spin').addEventListener('click', spinWheel);
+$('btn-next').addEventListener('click', nextWheel);
