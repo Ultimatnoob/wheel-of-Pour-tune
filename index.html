@@ -52,14 +52,31 @@
     <!-- Screen 3: game (all wheels side by side) -->
     <section id="screen-game" class="screen">
       <h2 id="game-title"></h2>
-      <p id="role-line" class="role-line"></p>
+      <p class="role-line"></p>
       <!-- One column per list (caption + wheel), built by app.js. -->
       <div id="wheels"></div>
       <button id="btn-spin" class="hidden">Spin</button>
       <button id="btn-timer" class="hidden">Start timer</button>
+      <button id="btn-judge" class="hidden">Start judging</button>
       <div id="summary" class="summary hidden"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
       <p id="game-status" class="status"></p>
+    </section>
+
+    <!-- Screen 4: voting and results -->
+    <section id="screen-vote" class="screen">
+      <h2>Judging</h2>
+      <p class="role-line"></p>
+      <div id="vote-judge" class="hidden">
+        <div id="vote-cards"></div>
+        <button id="btn-submit" disabled>Submit scores</button>
+        <p id="vote-sent" class="hint hidden">Scores sent. You can change them until the host reveals.</p>
+      </div>
+      <p id="vote-wait" class="hint hidden">The judges are scoring your drinks.</p>
+      <p id="vote-progress" class="vote-progress hidden"></p>
+      <button id="btn-reveal" class="hidden">Reveal scores</button>
+      <p id="vote-status" class="status"></p>
+      <div id="vote-results" class="hidden"></div>
     </section>
   </main>
 
