@@ -86,3 +86,86 @@ ul#player-list li {
 .tag { color: #f2b441; font-size: 0.8rem; }
 
 .hidden { display: none; }
+
+/* ---------- list editor ---------- */
+
+.editor-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.editor-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 1rem;
+}
+
+button.icon-btn {
+  width: 42px;
+  flex: none;
+  margin-top: 0;
+  padding: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+  background: #3a2c46;
+}
+
+.editor-actions { display: flex; gap: 8px; }
+.editor-actions button { flex: 1; }
+button.small { font-size: 0.95rem; padding: 10px; }
+
+.editor-count { text-align: center; color: #f2b441; margin: 10px 0 0; font-size: 0.95rem; }
+.editor-msg { margin: 4px 0 8px; min-height: 1.3em; }
+
+.readonly-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 16px;
+}
+
+.readonly-list li {
+  padding: 8px 14px;
+  margin-bottom: 6px;
+  background: #2a1f33;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- wheel ---------- */
+
+#screen-game h2 { margin: 4px 0 10px; }
+
+.wheel-box {
+  position: relative;
+  width: min(90vw, 42vh, 360px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.wheel-svg { width: 100%; height: 100%; display: block; }
+
+.wheel-pointer {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  margin-left: -14px;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 28px solid #f5efe6;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.result { text-align: center; min-height: 5.5rem; margin-top: 8px; }
+.result.empty { visibility: hidden; }
+.result-label { margin: 0; color: #8d8097; font-size: 0.9rem; }
+.result-name {
+  margin: 4px 0 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #f2b441;
+  overflow-wrap: anywhere;
+}

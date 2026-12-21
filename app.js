@@ -1,11 +1,31 @@
-// Cocktail Chopped: room lobby over PeerJS (WebRTC, no game server).
+// Wheel of Pour-tune: room lobby over PeerJS (WebRTC, no game server).
 //
 // Star topology: the host's phone is the hub. Each player holds one connection
 // to the host, and the host relays lobby and game state to everyone.
 
-const ID_PREFIX = 'cocktail-chopped-';
+const ID_PREFIX = 'wheel-of-pour-tune-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1 (easy to misread)
 const CODE_LENGTH = 6;
+
+// A list wheel is described by a config. The theme wheel will add a second one.
+const SPIRIT_LIST = {
+  id: 'spirit',
+  title: 'Spirits',
+  noun: 'spirit',
+  resultLabel: 'Your spirit',
+  storageKey: 'wheel-of-pour-tune.spirits',
+  defaults: [
+    'Whiskey (bourbon or rye)',
+    'Gin',
+    'Vodka',
+    'Agave (tequila or mezcal)',
+    'Sugarcane (white rum, dark rum, or cachaça)',
+    'Brandy/Cognac',
+    'Amaro (Montenegro, Averna, Nonino, Cynar)',
+    'Wild card',
+  ],
+};
+const SPIN_DURATION_MS = 4000;
 
 let peer = null;
 let isHost = false;
@@ -16,6 +36,18 @@ let roomCode = '';
 const guests = new Map();
 // Player only: the connection to the host
 let hostConn = null;
+
+// Host only: list editor, and the game state kept for late joiners.
+// game.spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms)
+let listEditor = null;
+let lobbyItems = SPIRIT_LIST.defaults.slice();
+const game = { started: false, items: null, spin: null, spinCount: 0 };
+
+// Everyone: the wheel and the spin currently shown.
+let wheel = null;
+let currentSpinId = null;
+let spinning = false;
+let gameItems = null; // the frozen list this phone's wheel shows
 
 // ---------- helpers ----------
 
@@ -73,12 +105,140 @@ function currentPlayerList() {
 function broadcastLobby() {
   const players = currentPlayerList();
   renderPlayers(players);
-  for (const { conn } of guests.values()) {
-    if (conn.open) conn.send({ type: 'lobby', players });
+  sendToGuests({ type: 'lobby', players });
+}
+
+// ---------- list + wheel (shared by host and players) ----------
+
+// Strict: a list a game can start with.
+function isValidItems(items) {
+  return Array.isArray(items)
+    && items.length >= LIST_MIN
+    && items.length <= LIST_MAX
+    && items.every((s) => typeof s === 'string' && s.trim().length > 0 && s.length <= LIST_ITEM_MAXLEN);
+}
+
+// Loose: the host's in-progress lobby list (may be empty or out of range).
+function isValidLobbyItems(items) {
+  return Array.isArray(items)
+    && items.length <= LIST_ROWS_MAX
+    && items.every((s) => typeof s === 'string' && s.length <= LIST_ITEM_MAXLEN);
+}
+
+function isValidSpin(spin, count) {
+  if (!spin || typeof spin !== 'object') return false;
+  const { index, offset, turns, spinId, durationMs } = spin;
+  return Number.isInteger(index) && index >= 0 && index < count
+    && Number.isFinite(offset) && offset >= 0 && offset <= 1
+    && Number.isFinite(turns) && turns >= 0 && turns <= 20
+    && Number.isFinite(durationMs) && durationMs >= 0 && durationMs <= 10000
+    && Number.isFinite(spinId);
+}
+
+function showResult(name) {
+  $('result-label').textContent = SPIRIT_LIST.resultLabel;
+  $('result-name').textContent = name;
+  $('result').classList.remove('empty');
+}
+
+function hideResult() {
+  $('result').classList.add('empty');
+}
+
+function setSpinning(value) {
+  spinning = value;
+  $('btn-spin').disabled = value;
+}
+
+// Show the game screen with a fresh wheel for these items.
+function showGame(items) {
+  if (!wheel) wheel = createWheel($('wheel-container'));
+  $('game-title').textContent = `${SPIRIT_LIST.title} wheel`;
+  gameItems = items.slice();
+  wheel.setItems(items);
+  currentSpinId = null;
+  setSpinning(false);
+  hideResult();
+  $('btn-spin').classList.toggle('hidden', !isHost);
+  showScreen('screen-game');
+}
+
+// Animate (or jump to) a spin on this phone. durationMs 0 = already landed.
+function runSpin(items, spin, durationMs) {
+  currentSpinId = spin.spinId;
+  const name = items[spin.index];
+  if (durationMs <= 0) {
+    wheel.showAt(spin.index, spin.offset);
+    setSpinning(false);
+    showResult(name);
+    return;
   }
+  hideResult();
+  setSpinning(true);
+  wheel.spinTo({ index: spin.index, offset: spin.offset, turns: spin.turns, durationMs }).then((finished) => {
+    if (!finished || currentSpinId !== spin.spinId) return;
+    setSpinning(false);
+    showResult(name);
+  });
 }
 
 // ---------- host ----------
+
+// Unbiased integer in [0, max) using rejection sampling.
+function randomInt(max) {
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buf = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return buf[0] % max;
+}
+
+function onListChange(items, validation) {
+  lobbyItems = items;
+  $('btn-start').disabled = !validation.ok;
+  sendToGuests({ type: 'list', list: SPIRIT_LIST.id, items });
+}
+
+function sendToGuests(msg) {
+  for (const { conn } of guests.values()) {
+    if (conn.open) conn.send(msg);
+  }
+}
+
+function spinWheel() {
+  if (!isHost || !game.started || spinning) return;
+  const n = game.items.length;
+  const spin = {
+    index: randomInt(n),
+    offset: 0.2 + 0.6 * (randomInt(1000001) / 1000000),
+    turns: 5 + randomInt(3),
+    spinId: ++game.spinCount,
+    endsAt: Date.now() + SPIN_DURATION_MS,
+  };
+  game.spin = spin;
+  sendToGuests({
+    type: 'spin',
+    list: SPIRIT_LIST.id,
+    index: spin.index,
+    offset: spin.offset,
+    turns: spin.turns,
+    durationMs: SPIN_DURATION_MS,
+    spinId: spin.spinId,
+  });
+  runSpin(game.items, spin, SPIN_DURATION_MS);
+}
+
+// What a late joiner needs to catch up with the game.
+function stateMessage() {
+  let spin = null;
+  if (game.spin) {
+    const { index, offset, turns, spinId, endsAt } = game.spin;
+    // Send time remaining, not endsAt: phone clocks differ.
+    spin = { index, offset, turns, spinId, durationMs: SPIN_DURATION_MS, remainingMs: Math.max(0, endsAt - Date.now()) };
+  }
+  return { type: 'state', list: SPIRIT_LIST.id, items: game.items, spin };
+}
 
 function createRoom() {
   myName = cleanName($('name-input').value);
@@ -94,6 +254,10 @@ function createRoom() {
   peer.on('open', () => {
     $('room-code').textContent = roomCode;
     $('btn-start').classList.remove('hidden');
+    $('list-editor').classList.remove('hidden');
+    if (!listEditor) {
+      listEditor = createListEditor($('list-editor'), SPIRIT_LIST, { onChange: onListChange });
+    }
     showScreen('screen-lobby');
     broadcastLobby();
   });
@@ -101,9 +265,13 @@ function createRoom() {
   peer.on('connection', (conn) => {
     // Players are added when they send their join message.
     conn.on('data', (msg) => {
+      if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'join' && typeof msg.name === 'string') {
         guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest' });
         broadcastLobby();
+        const items = game.started ? game.items : lobbyItems;
+        conn.send({ type: 'list', list: SPIRIT_LIST.id, items });
+        if (game.started) conn.send(stateMessage());
       }
     });
 
@@ -144,12 +312,24 @@ function joinRoom() {
     hostConn.on('open', () => {
       hostConn.send({ type: 'join', name: myName });
       $('room-code').textContent = code;
+      $('list-readonly-title').textContent = SPIRIT_LIST.title;
+      $('list-readonly').classList.remove('hidden');
       showScreen('screen-lobby');
     });
 
     hostConn.on('data', (msg) => {
-      if (msg.type === 'lobby') renderPlayers(msg.players);
-      if (msg.type === 'start') showScreen('screen-game');
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'lobby' && Array.isArray(msg.players)) renderPlayers(msg.players);
+      if (msg.list !== SPIRIT_LIST.id) return; // other lists (e.g. theme) are handled later
+      if (msg.type === 'list' && isValidLobbyItems(msg.items)) {
+        renderReadOnlyList($('list-readonly-items'), msg.items);
+      } else if (msg.type === 'start' && isValidItems(msg.items)) {
+        showGame(msg.items);
+      } else if (msg.type === 'spin' && wheel && gameItems && isValidSpin(msg, gameItems.length)) {
+        runSpin(gameItems, msg, msg.durationMs);
+      } else if (msg.type === 'state' && isValidItems(msg.items)) {
+        applyState(msg);
+      }
     });
 
     hostConn.on('close', () => {
@@ -168,11 +348,25 @@ function joinRoom() {
   });
 }
 
+// Player: catch up with a game already in progress (join or reconnect).
+function applyState(msg) {
+  showGame(msg.items);
+  const spin = msg.spin;
+  if (!spin || !isValidSpin(spin, msg.items.length)) return;
+  const remaining = Number.isFinite(spin.remainingMs) ? spin.remainingMs : 0;
+  runSpin(gameItems, spin, remaining > 0 ? Math.max(remaining, 300) : 0);
+}
+
 function startGame() {
-  for (const { conn } of guests.values()) {
-    if (conn.open) conn.send({ type: 'start' });
-  }
-  showScreen('screen-game');
+  if (!listEditor) return;
+  const items = listEditor.getItems();
+  if (!validateList(items, SPIRIT_LIST.noun).ok) return;
+  // Freeze the list: later edits do not affect this game.
+  game.started = true;
+  game.items = items;
+  game.spin = null;
+  sendToGuests({ type: 'start', list: SPIRIT_LIST.id, items });
+  showGame(items);
 }
 
 // ---------- wiring ----------
@@ -180,3 +374,4 @@ function startGame() {
 $('btn-create').addEventListener('click', createRoom);
 $('btn-join').addEventListener('click', joinRoom);
 $('btn-start').addEventListener('click', startGame);
+$('btn-spin').addEventListener('click', spinWheel);

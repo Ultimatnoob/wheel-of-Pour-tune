@@ -1,4 +1,4 @@
-# Cocktail Chopped: working rules
+# Wheel of Pour-tune: working rules
 
 ## What this is
 A same-room browser game for phones. Static HTML/CSS/JS, PeerJS (WebRTC) for phone-to-phone connections, no game server. Progress lives in ROADMAP.md.

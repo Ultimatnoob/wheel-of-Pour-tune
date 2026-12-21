@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>Cocktail Chopped</title>
+  <title>Wheel of Pour-tune</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main>
     <!-- Screen 1: home (name, create or join) -->
     <section id="screen-home" class="screen active">
-      <h1>Cocktail Chopped</h1>
+      <h1>Wheel of Pour-tune</h1>
       <label>
         Your name
         <input id="name-input" type="text" maxlength="20" placeholder="e.g. Dana" autocomplete="off">
@@ -31,19 +31,32 @@
       <p class="hint">Share this code with everyone in the room.</p>
       <h3>Players</h3>
       <ul id="player-list"></ul>
+      <!-- Host: editable list. Players: read-only copy of the host's list. -->
+      <div id="list-editor" class="hidden"></div>
+      <div id="list-readonly" class="hidden">
+        <h3 id="list-readonly-title"></h3>
+        <div id="list-readonly-items"></div>
+      </div>
       <button id="btn-start" class="hidden">Start game</button>
       <p id="lobby-status" class="status">Waiting for players...</p>
     </section>
 
-    <!-- Screen 3: game (placeholder until the wheels are built) -->
+    <!-- Screen 3: game (the wheel) -->
     <section id="screen-game" class="screen">
-      <h2>Game started</h2>
-      <p class="hint">The spirit and theme wheels go here next.</p>
+      <h2 id="game-title"></h2>
+      <div id="wheel-container"></div>
+      <button id="btn-spin" class="hidden">Spin</button>
+      <div id="result" class="result empty">
+        <p id="result-label" class="result-label"></p>
+        <p id="result-name" class="result-name"></p>
+      </div>
     </section>
   </main>
 
   <!-- PeerJS handles the phone-to-phone connection; no server of ours is needed -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="list-editor.js"></script>
+  <script src="wheel.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
