@@ -31,13 +31,10 @@
       <p class="hint">Share this code with everyone in the room.</p>
       <h3>Players</h3>
       <ul id="player-list"></ul>
-      <!-- Host: editable list. Players: read-only copy of the host's list. -->
-      <div id="list-editor" class="hidden"></div>
-      <div id="list-readonly" class="hidden">
-        <h3 id="list-readonly-title"></h3>
-        <div id="list-readonly-items"></div>
-      </div>
+      <!-- One collapsible panel per list, built by app.js (editor for host, read-only for players). -->
+      <div id="lists"></div>
       <button id="btn-start" class="hidden">Start game</button>
+      <p id="start-msg" class="status error"></p>
       <p id="lobby-status" class="status">Waiting for players...</p>
     </section>
 
@@ -46,10 +43,13 @@
       <h2 id="game-title"></h2>
       <div id="wheel-container"></div>
       <button id="btn-spin" class="hidden">Spin</button>
+      <button id="btn-next" class="secondary hidden">Next</button>
       <div id="result" class="result empty">
         <p id="result-label" class="result-label"></p>
         <p id="result-name" class="result-name"></p>
       </div>
+      <div id="summary" class="summary hidden"></div>
+      <p id="game-status" class="status"></p>
     </section>
   </main>
 

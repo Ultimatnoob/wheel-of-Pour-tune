@@ -133,6 +133,23 @@ button.small { font-size: 0.95rem; padding: 10px; }
   overflow-wrap: anywhere;
 }
 
+.list-panel {
+  background: #2a1f33;
+  border-radius: 8px;
+  margin: 10px 0;
+  padding: 0 12px;
+}
+.list-panel summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.list-panel summary.invalid { color: #ff8a7a; }
+.list-panel[open] summary { margin-bottom: 4px; }
+.list-panel .readonly-list li { background: #1b1320; }
+
+#start-msg { min-height: 1.3em; margin: 6px 0 0; }
+
 /* ---------- wheel ---------- */
 
 #screen-game h2 { margin: 4px 0 10px; }
@@ -161,6 +178,9 @@ button.small { font-size: 0.95rem; padding: 10px; }
 
 .result { text-align: center; min-height: 5.5rem; margin-top: 8px; }
 .result.empty { visibility: hidden; }
+.summary { text-align: center; margin-top: 8px; }
+.summary-line { margin: 0 0 8px; font-size: 1.5rem; font-weight: 700; color: #f2b441; overflow-wrap: anywhere; }
+
 .result-label { margin: 0; color: #8d8097; font-size: 0.9rem; }
 .result-name {
   margin: 4px 0 0;

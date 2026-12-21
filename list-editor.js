@@ -61,7 +61,8 @@ function listEl(tag, className, text) {
   return e;
 }
 
-// Host editor. opts.onChange(items, validation) fires on creation and on every change.
+// Host editor. opts.showTitle (default true) renders the list title heading.
+// opts.onChange(items, validation) fires on creation and on every change.
 // Returns { getItems() } where getItems() is the cleaned list.
 function createListEditor(container, config, opts = {}) {
   const onChange = opts.onChange || (() => {});
@@ -75,7 +76,8 @@ function createListEditor(container, config, opts = {}) {
   const msgEl = listEl('p', 'status editor-msg');
   const actions = listEl('div', 'editor-actions');
   actions.append(addBtn, resetBtn);
-  container.append(listEl('h3', null, config.title), rowsEl, actions, countEl, msgEl);
+  if (opts.showTitle !== false) container.append(listEl('h3', null, config.title));
+  container.append(rowsEl, actions, countEl, msgEl);
 
   const getItems = () => cleanList(rows);
 
