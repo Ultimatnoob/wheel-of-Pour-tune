@@ -64,7 +64,13 @@ const lobby = new Map(); // id -> { items, validation }
 // spin = { index, offset, turns, spinId, durationMs, endsAt } (endsAt is host clock, ms; host only).
 // One spin sequence (all lists, in LISTS order) shares a spinId. spinCount is host only.
 // game.heats = [[{ id, name }, ...], ...] (peer ids); game.heat = current heat index.
-const game = { started: false, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
+// game.phase = 'wheels' | 'voting' | 'revealed' (all phones). game.reveal = { results, winners } once revealed.
+// Host only: game.votes = { [judgeName]: [{ drink, taste, theme, presentation }] } for the heat being judged,
+// game.results[heat] = { results, winners }.
+const game = {
+  started: false, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0,
+  phase: 'wheels', votes: Object.create(null), results: {}, reveal: null,
+};
 // game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
 // Lobby round time in seconds (host's choice, mirrored to players); copied to game.roundSec at Start.
 let lobbyRoundSec = DEFAULT_ROUND_MINUTES * 60;
@@ -137,6 +143,7 @@ function broadcastLobby() {
   const players = currentPlayerList();
   renderPlayers(players);
   updateStartState();
+  updateVoteProgress();
   sendToGuests({ type: 'lobby', players });
 }
 
@@ -220,6 +227,9 @@ function hideSummary() {
 function updateControls() {
   $('btn-spin').disabled = spinning || !!game.timer;
   updateTimerButton();
+  // Host only: Start judging appears once the countdown has run out.
+  const timeUp = !!game.timer && Date.now() >= game.timer.endsAt;
+  $('btn-judge').classList.toggle('hidden', !(isHost && game.started && game.phase === 'wheels' && timeUp));
 }
 
 // Every wheel has stopped: show the summary card (all lists' results).
@@ -413,9 +423,13 @@ function onSpinMessage(msg) {
 }
 
 // What a late joiner needs to catch up with the game.
-function stateMessage() {
+// forName is the joiner's name: in the voting phase their earlier scores are sent back.
+function stateMessage(forName) {
   return {
     type: 'state',
+    phase: game.phase,
+    myScores: game.phase === 'voting' ? (game.votes[forName] || null) : null,
+    reveal: game.phase === 'revealed' ? game.reveal : null,
     roundSec: game.roundSec,
     timer: game.timer ? { timerId: game.timer.timerId, durationMs: game.roundSec * 1000, remainingMs: Math.max(0, game.timer.endsAt - Date.now()) } : null,
     heats: game.heats,
@@ -478,7 +492,10 @@ function createRoom() {
           conn.send({ type: 'list', list: cfg.id, items });
         }
         conn.send({ type: 'settings', roundSec: game.started ? game.roundSec : lobbyRoundSec });
-        if (game.started) conn.send(stateMessage());
+        if (game.started) conn.send(stateMessage(guests.get(conn.peer).name));
+      } else if (msg.type === 'scores') {
+        const g = guests.get(conn.peer);
+        if (g) conn.send({ type: 'scoresAck', heat: msg.heat, ok: acceptScores(conn.peer, g.name, msg.heat, msg.scores) });
       }
     });
 
@@ -548,7 +565,14 @@ function joinRoom() {
         game.lists = lists;
         game.heats = heats;
         game.heat = msg.heat;
+        resetVoting();
         showGame();
+      } else if (msg.type === 'scoresAck') {
+        onScoresAck(msg);
+      } else if (msg.type === 'voting') {
+        onVotingMessage(msg);
+      } else if (msg.type === 'reveal') {
+        onRevealMessage(msg);
       } else if (msg.type === 'spin') {
         onSpinMessage(msg);
       } else if (msg.type === 'heats') {
@@ -598,11 +622,29 @@ function applyState(msg) {
   game.lists = lists;
   game.heats = heats;
   game.heat = msg.heat;
+  resetVoting();
   showGame();
   applyTimerState(msg.timer);
-  if (!stepsValid) return;
-  for (const st of steps) game.lists[st.cfg.id].spin = st.spin;
-  runSequence(steps[0].spin.spinId, steps);
+  if (stepsValid) {
+    for (const st of steps) game.lists[st.cfg.id].spin = st.spin;
+    runSequence(steps[0].spin.spinId, steps);
+  }
+  // Voting or revealed: land on the vote screen (own earlier scores pre-filled).
+  if (msg.phase === 'voting') {
+    game.phase = 'voting';
+    const mine = parseScores(msg.myScores, judgeDrinks(peer.id));
+    if (mine) {
+      for (const s of mine) voteDraft.set(s.drink, { taste: s.taste, theme: s.theme, presentation: s.presentation });
+      scoresSent = true;
+    }
+    showVote();
+  } else if (msg.phase === 'revealed') {
+    const reveal = parseReveal(msg.reveal);
+    if (!reveal) return;
+    game.phase = 'revealed';
+    game.reveal = reveal;
+    showVote();
+  }
 }
 
 function startGame() {
@@ -621,6 +663,7 @@ function startGame() {
   game.heat = 0;
   game.roundSec = lobbyRoundSec;
   game.timerCount = 0;
+  resetVoting();
   sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
   showGame();
 }
@@ -699,6 +742,7 @@ function tickTimer() {
   timerInterval = null;
   $('timer-display').textContent = "Time's up!";
   $('timer').classList.add('done');
+  updateControls();
   if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]);
 }
 
@@ -797,25 +841,329 @@ function rebindHeatEntry(newId, name) {
 }
 
 // Show this phone's role for the current heat under the title.
+// Written to every .role-line (game screen and vote screen).
 function renderRole() {
-  const el = $('role-line');
   const heat = game.heats[game.heat];
-  if (!heat) {
-    el.textContent = '';
-    el.classList.remove('mixing', 'judging');
+  const myId = peer && peer.id;
+  const mixing = !!heat && heat.some((p) => p.id === myId);
+  let text = '';
+  if (heat) {
+    const prefix = `Heat ${game.heat + 1} of ${game.heats.length} \u00b7 `;
+    if (mixing) {
+      const others = heat.filter((p) => p.id !== myId).map((p) => p.name);
+      text = `${prefix}You're mixing vs ${others.join(' and ')}`;
+    } else {
+      text = `${prefix}You're judging: ${heat.map((p) => p.name).join(' vs ')}`;
+    }
+  }
+  document.querySelectorAll('.role-line').forEach((el) => {
+    el.textContent = text;
+    el.classList.toggle('mixing', !!heat && mixing);
+    el.classList.toggle('judging', !!heat && !mixing);
+  });
+}
+
+// ---------- voting ----------
+
+const SCORE_CATS = [
+  { key: 'taste', label: 'Taste (\u00d72)' },
+  { key: 'theme', label: 'Theme' },
+  { key: 'presentation', label: 'Presentation' },
+];
+
+// This phone's draft scores: drink index -> { taste, theme, presentation } (unset keys missing).
+const voteDraft = new Map();
+let scoresSent = false;
+let awaitingAck = false; // player: scores sent, host has not answered yet
+let myDrinks = []; // drink indices this phone scores in the current heat
+
+function resetVoting() {
+  game.phase = 'wheels';
+  game.votes = Object.create(null);
+  game.results = {};
+  game.reveal = null;
+  voteDraft.clear();
+  scoresSent = false;
+  awaitingAck = false;
+}
+
+// Drink indices (within the current heat) that phone `id` scores; empty if none.
+// Competitors do not judge in games of 4+ players; with 3 or fewer everyone scores the
+// other drinks. Nobody ever scores their own drink. Players in no heat judge everything.
+function judgeDrinks(id) {
+  const heat = game.heats[game.heat];
+  if (!heat) return [];
+  const mine = heat.findIndex((p) => p.id === id);
+  if (mine >= 0 && game.heats.flat().length > 3) return [];
+  return heat.map((p, i) => i).filter((i) => i !== mine);
+}
+
+function isValidScore(n) {
+  return Number.isInteger(n) && n >= 1 && n <= 5;
+}
+
+// Validate a scores array against the exact drink set allowed; returns a clean copy or null.
+function parseScores(scores, drinks) {
+  if (!Array.isArray(scores) || drinks.length === 0 || scores.length !== drinks.length) return null;
+  const seen = new Set();
+  const out = [];
+  for (const s of scores) {
+    if (!s || typeof s !== 'object' || !drinks.includes(s.drink) || seen.has(s.drink)) return null;
+    if (!SCORE_CATS.every((c) => isValidScore(s[c.key]))) return null;
+    seen.add(s.drink);
+    out.push({ drink: s.drink, taste: s.taste, theme: s.theme, presentation: s.presentation });
+  }
+  return out;
+}
+
+// Pure. heat = [{ name }, ...]; votes = { judgeName: [{ drink, taste, theme, presentation }] }.
+// Returns { results: [{ drink, name, pct, taste, theme, presentation, judges }], winners: [drink] }.
+function scoreHeat(heat, votes) {
+  const raw = []; // unrounded pct per drink, used to pick winners
+  const results = heat.map((p, drink) => {
+    const given = Object.values(votes).map((list) => list.find((s) => s.drink === drink)).filter(Boolean);
+    const n = given.length;
+    if (n === 0) return { drink, name: p.name, pct: null, taste: null, theme: null, presentation: null, judges: 0 };
+    const avg = (key) => given.reduce((sum, s) => sum + s[key], 0) / n;
+    const taste = avg('taste');
+    const theme = avg('theme');
+    const presentation = avg('presentation');
+    raw[drink] = (2 * taste + theme + presentation) / 20 * 100;
+    const pct = Math.round(raw[drink]);
+    return { drink, name: p.name, pct, taste, theme, presentation, judges: n };
+  });
+  const scored = results.filter((r) => r.judges > 0);
+  let winners = [];
+  if (scored.length > 0) {
+    const bestPct = Math.max(...scored.map((r) => raw[r.drink]));
+    const top = scored.filter((r) => Math.abs(raw[r.drink] - bestPct) < 1e-9);
+    const bestTaste = Math.max(...top.map((r) => r.taste));
+    winners = top.filter((r) => Math.abs(r.taste - bestTaste) < 1e-9).map((r) => r.drink);
+  }
+  return { results, winners };
+}
+
+// Player: validate a reveal payload ({ results, winners }) for the current heat; clean copy or null.
+function parseReveal(msg) {
+  const heat = game.heats[game.heat];
+  if (!msg || typeof msg !== 'object' || !heat) return null;
+  if (!Array.isArray(msg.results) || msg.results.length !== heat.length || !Array.isArray(msg.winners)) return null;
+  const avgOk = (v) => v === null || (Number.isFinite(v) && v >= 1 && v <= 5);
+  const results = [];
+  for (let i = 0; i < heat.length; i++) {
+    const r = msg.results[i];
+    if (!r || typeof r !== 'object' || r.drink !== i || typeof r.name !== 'string' || r.name.length > 20) return null;
+    if (!(r.pct === null || (Number.isInteger(r.pct) && r.pct >= 0 && r.pct <= 100))) return null;
+    if (!avgOk(r.taste) || !avgOk(r.theme) || !avgOk(r.presentation)) return null;
+    if (!Number.isInteger(r.judges) || r.judges < 0 || r.judges > 100) return null;
+    results.push({ drink: i, name: r.name, pct: r.pct, taste: r.taste, theme: r.theme, presentation: r.presentation, judges: r.judges });
+  }
+  const winners = [];
+  for (const w of msg.winners) {
+    if (!Number.isInteger(w) || w < 0 || w >= heat.length || winners.includes(w)) return null;
+    winners.push(w);
+  }
+  return { results, winners };
+}
+
+// Host: the countdown is over; move every phone to the vote screen.
+function startJudging() {
+  if (!isHost || !game.started || game.phase !== 'wheels' || !game.timer || Date.now() < game.timer.endsAt) return;
+  game.phase = 'voting';
+  game.votes = Object.create(null);
+  game.reveal = null;
+  voteDraft.clear();
+  scoresSent = false;
+  sendToGuests({ type: 'voting', heat: game.heat });
+  showVote();
+}
+
+// Player: the host opened voting.
+function onVotingMessage(msg) {
+  if (!game.started || game.phase !== 'wheels' || msg.heat !== game.heat) return;
+  game.phase = 'voting';
+  game.reveal = null;
+  voteDraft.clear();
+  scoresSent = false;
+  showVote();
+}
+
+// Host: store a judge's scores (keyed by name, so a reconnect keeps them). Returns true if accepted.
+function acceptScores(senderId, name, heat, scores) {
+  if (!isHost || !game.started || game.phase !== 'voting' || heat !== game.heat) return false;
+  const parsed = parseScores(scores, judgeDrinks(senderId));
+  if (!parsed) return false;
+  game.votes[name] = parsed;
+  updateVoteProgress();
+  return true;
+}
+
+// Host: reveal now, whoever has submitted.
+function revealScores() {
+  if (!isHost || !game.started || game.phase !== 'voting') return;
+  const { results, winners } = scoreHeat(game.heats[game.heat], game.votes);
+  game.phase = 'revealed';
+  game.reveal = { results, winners };
+  game.results[game.heat] = { results, winners };
+  sendToGuests({ type: 'reveal', heat: game.heat, results, winners });
+  renderVote();
+}
+
+// Player: the host revealed the scores.
+function onRevealMessage(msg) {
+  if (!game.started || game.phase === 'revealed' || msg.heat !== game.heat) return;
+  const reveal = parseReveal(msg);
+  if (!reveal) return;
+  game.phase = 'revealed';
+  game.reveal = reveal;
+  showVote();
+}
+
+function showVote() {
+  renderRole();
+  myDrinks = judgeDrinks(peer.id);
+  buildVoteCards();
+  renderVote();
+  showScreen('screen-vote');
+}
+
+function voteComplete() {
+  return myDrinks.length > 0 && myDrinks.every((d) => {
+    const s = voteDraft.get(d);
+    return s && SCORE_CATS.every((c) => isValidScore(s[c.key]));
+  });
+}
+
+// One card per drink this phone scores; rows of 1-5 buttons. Rebuilt when the screen opens.
+function buildVoteCards() {
+  const root = $('vote-cards');
+  root.textContent = '';
+  const heat = game.heats[game.heat];
+  for (const d of myDrinks) {
+    const card = document.createElement('div');
+    card.className = 'vote-card';
+    const title = document.createElement('h3');
+    title.textContent = `${heat[d].name}'s drink`;
+    card.appendChild(title);
+    for (const cat of SCORE_CATS) {
+      const label = document.createElement('p');
+      label.className = 'score-label';
+      label.textContent = cat.label;
+      const row = document.createElement('div');
+      row.className = 'score-row';
+      const current = (voteDraft.get(d) || {})[cat.key];
+      for (let n = 1; n <= 5; n++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'score-btn' + (current === n ? ' selected' : '');
+        b.textContent = String(n);
+        b.addEventListener('click', () => {
+          const s = voteDraft.get(d) || {};
+          s[cat.key] = n;
+          voteDraft.set(d, s);
+          row.querySelectorAll('.score-btn').forEach((x) => x.classList.toggle('selected', x === b));
+          renderVote();
+        });
+        row.appendChild(b);
+      }
+      card.append(label, row);
+    }
+    root.appendChild(card);
+  }
+}
+
+function submitVote() {
+  if (game.phase !== 'voting' || !voteComplete()) return;
+  const scores = myDrinks.map((d) => {
+    const s = voteDraft.get(d);
+    return { drink: d, taste: s.taste, theme: s.theme, presentation: s.presentation };
+  });
+  if (isHost) {
+    if (!acceptScores(peer.id, myName, game.heat, scores)) return;
+  } else {
+    if (!hostConn || !hostConn.open) return setStatus('vote-status', 'Not connected to the host.', true);
+    hostConn.send({ type: 'scores', heat: game.heat, scores });
+    awaitingAck = true;
+    setStatus('vote-status', 'Sending…');
+    renderVote();
     return;
   }
-  const myId = peer && peer.id;
-  const mixing = heat.some((p) => p.id === myId);
-  const prefix = `Heat ${game.heat + 1} of ${game.heats.length} \u00b7 `;
-  if (mixing) {
-    const others = heat.filter((p) => p.id !== myId).map((p) => p.name);
-    el.textContent = `${prefix}You're mixing vs ${others.join(' and ')}`;
+  scoresSent = true;
+  setStatus('vote-status', '');
+  renderVote();
+}
+
+// Player: the host answered our scores.
+function onScoresAck(msg) {
+  if (!awaitingAck || game.phase !== 'voting' || msg.heat !== game.heat || typeof msg.ok !== 'boolean') return;
+  awaitingAck = false;
+  if (msg.ok) {
+    scoresSent = true;
+    setStatus('vote-status', '');
   } else {
-    el.textContent = `${prefix}You're judging: ${heat.map((p) => p.name).join(' vs ')}`;
+    setStatus('vote-status', "The host didn't accept those scores.", true);
   }
-  el.classList.toggle('mixing', mixing);
-  el.classList.toggle('judging', !mixing);
+  renderVote();
+}
+
+// Host: "N of M judges in" over the connected judges (host included if eligible).
+function updateVoteProgress() {
+  if (!isHost || !game.started || game.phase !== 'voting') return;
+  const phones = [{ id: peer.id, name: myName }, ...[...guests].filter(([, g]) => g.conn.open).map(([id, g]) => ({ id, name: g.name }))];
+  const judges = phones.filter((p) => judgeDrinks(p.id).length > 0);
+  const done = judges.filter((p) => game.votes[p.name]).length;
+  $('vote-progress').textContent = `${done} of ${judges.length} judges in`;
+}
+
+function listNames(names) {
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+
+function renderResults() {
+  const root = $('vote-results');
+  root.textContent = '';
+  const { results, winners } = game.reveal;
+  const head = document.createElement('p');
+  head.className = 'winner-line';
+  const names = winners.map((w) => results[w].name);
+  head.textContent = names.length === 0 ? 'No winner: no scores were submitted'
+    : names.length === 1 ? `Heat winner: ${names[0]}` : `Tie: ${listNames(names)}`;
+  root.appendChild(head);
+  for (const r of results) {
+    const card = document.createElement('div');
+    card.className = 'result-card' + (winners.includes(r.drink) ? ' winner' : '');
+    const name = document.createElement('h3');
+    name.textContent = `${r.name}'s drink`;
+    const pct = document.createElement('p');
+    pct.className = 'result-pct';
+    pct.textContent = r.judges > 0 ? `${r.pct}%` : 'No scores';
+    card.append(name, pct);
+    if (r.judges > 0) {
+      const detail = document.createElement('p');
+      detail.className = 'result-detail';
+      detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)} \u00b7 ${r.judges} judge${r.judges === 1 ? '' : 's'}`;
+      card.appendChild(detail);
+    }
+    root.appendChild(card);
+  }
+}
+
+// Show or hide each part of the vote screen for the current phase and role.
+function renderVote() {
+  const voting = game.phase === 'voting';
+  const revealed = game.phase === 'revealed' && !!game.reveal;
+  const judge = myDrinks.length > 0;
+  $('vote-judge').classList.toggle('hidden', !(voting && judge));
+  $('vote-wait').classList.toggle('hidden', !(voting && !judge));
+  $('vote-progress').classList.toggle('hidden', !(voting && isHost));
+  $('btn-reveal').classList.toggle('hidden', !(voting && isHost));
+  $('vote-results').classList.toggle('hidden', !revealed);
+  $('vote-status').classList.toggle('hidden', !voting);
+  $('vote-sent').classList.toggle('hidden', !(voting && scoresSent));
+  $('btn-submit').textContent = scoresSent ? 'Update scores' : 'Submit scores';
+  $('btn-submit').disabled = !voteComplete() || awaitingAck;
+  if (revealed) renderResults();
+  updateVoteProgress();
 }
 
 // ---------- invite link ----------
@@ -892,6 +1240,9 @@ $('name-input').addEventListener('keydown', (e) => {
 $('btn-start').addEventListener('click', startGame);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-timer').addEventListener('click', startTimer);
+$('btn-judge').addEventListener('click', startJudging);
+$('btn-submit').addEventListener('click', submitVote);
+$('btn-reveal').addEventListener('click', revealScores);
 
 (function applyInviteFromUrl() {
   const code = roomFromUrl();
