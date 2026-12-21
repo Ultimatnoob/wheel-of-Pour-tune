@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Round timer
+**Next up:** Voting
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -20,9 +20,9 @@
 - [x] Theme wheel with host-editable theme list (code complete and reviewed; browser test pending, see below)
 - [x] Invite link: lobby shows a copyable/shareable `?room=CODE` link; opening it pre-fills the code (code complete and reviewed; browser test pending, see below)
 - [x] Competitor and judge roles: shuffled heats at Start (three-way last heat when odd), role line on every phone, reconnect keeps your role (code complete and reviewed; browser test pending, see below)
+- [x] Round timer: host picks the round time in the lobby (2–10 min, default 5, remembered); after the theme wheel lands the host taps Start timer and a synced countdown shows on every phone (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Round timer: host-selectable round time in the lobby (default 5 minutes); after both wheels have landed the host taps Start timer, and the countdown shows on all phones
 - [ ] Voting: judges pick a winner on their phone; competitors can't vote (except in 2- or 3-player games, where everyone votes on the other drinks); host reveals the result
 - [ ] Heats and final: track heat winners and vote share; top two by vote share play a final with a fresh spin; announce the champion
 
@@ -75,3 +75,15 @@
   8. After Start, phones join and leave: the host's line under Start does not change.
   9. On a ~375×667 portrait phone, with a three-way line and 20-character names, the role line wraps cleanly and the wheel, Spin and summary card still fit without scrolling.
   10. Regression: spins stay in sync, Next moves everyone to the theme wheel with the role line intact, summary card shows, invite link and code join still work.
+- [ ] Round timer: host + 2 phones via GitHub Pages (never run in a browser yet)
+  1. Host creates a room: a "Round time" select shows 5 min by default and Start is still easy to reach without scrolling.
+  2. Pick 3 min, reload and create a new room: 3 min is remembered. Set `localStorage['wheel-of-pour-tune.roundMinutes']='99'` and reload: it falls back to 5.
+  3. Phones A and B join: each shows "Round time: 3 min" read-only. Host changes it to 8 min: both update live. A phone C joining afterwards sees 8 min straight away.
+  4. Start, spin the spirit, Next, spin the theme: no phone shows Start timer while spinning; guests never see it.
+  5. After the theme lands only the host sees Start timer. Re-spin the theme first: Start timer hides during the spin and returns on landing.
+  6. Tap Start timer: every phone shows a large countdown from 8:00 with the summary card visible; Start timer hides and the host's Spin is disabled.
+  7. Watch for a minute, and background then foreground a phone: the countdowns agree within about a second.
+  8. A new phone joins mid-countdown, and a guest reloads and rejoins mid-countdown: each shows the right remaining time on the final stage (and keeps its role line).
+  9. At zero every phone shows "Time's up!" (red) and vibrates where supported (not on iPhone).
+  10. On a ~375×667 portrait phone the host's game screen (title, role line, wheel, Spin, Start timer or countdown, summary card) fits without scrolling. This is the most likely problem: if it scrolls, note what is below the fold.
+  11. Regression: role lines, spins, Next, invite link copy/share, and late join mid-spin still work.
