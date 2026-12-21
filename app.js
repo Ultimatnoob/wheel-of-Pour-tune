@@ -95,7 +95,7 @@ const lobby = new Map(); // id -> { items, validation }
 // Host only: game.votes = { [judgeName]: [{ drink, taste, theme, presentation }] } for the heat being judged,
 // game.results[heat] = { results, winners } (each result also carries rawPct, the unrounded %).
 const game = {
-  started: false, lists: {}, spinCount: 0, heats: [], heat: 0, final: false, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0,
+  started: false, playerCount: null, lists: {}, spinCount: 0, heats: [], heat: 0, final: false, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0,
   phase: 'wheels', votes: Object.create(null), results: {}, reveal: null, champion: null,
 };
 // game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
@@ -150,10 +150,13 @@ function renderPlayers(players) {
     const name = document.createElement('span');
     name.textContent = p.name;
     li.appendChild(name);
-    if (p.isHost) {
+    const tags = [];
+    if (p.isHost) tags.push('host');
+    if (p.judgeOnly === true) tags.push('judging');
+    if (tags.length > 0) {
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = 'host';
+      tag.textContent = tags.join(' \u00b7 ');
       li.appendChild(tag);
     }
     list.appendChild(li);
@@ -162,17 +165,104 @@ function renderPlayers(players) {
 }
 
 function currentPlayerList() {
-  const list = [{ name: myName, isHost: true }];
-  for (const { name } of guests.values()) list.push({ name, isHost: false });
+  const list = [{ name: myName, isHost: true, judgeOnly: myJudgeOnly }];
+  for (const { name, judgeOnly } of guests.values()) list.push({ name, isHost: false, judgeOnly: judgeOnly === true });
   return list;
+}
+
+// ---------- Judge Only (lobby) ----------
+
+// Mocking line -> confirm label, picked at random on the first tap.
+const JUDGE_ONLY_LINES = [
+  ['Ah, a critic. Everyone\'s a critic.', 'Yes, I\'m a critic'],
+  ['All the drinking, none of the washing up. Bold.', 'Hand me a scorecard'],
+  ['Can\'t mix, won\'t mix?', 'Won\'t mix'],
+  ['Couldn\'t stand the heat? Get out of the bar.', 'Getting out'],
+  ['Tasting is a job too. Technically.', 'It\'s a job'],
+  ['Scared of a cocktail shaker?', 'Terrified'],
+  ['You do know you\'ll be judged for this.', 'Judge me, then'],
+  ['The bar will remember this.', 'Let it remember'],
+  ['All palate, no talent. Got it.', 'Guilty'],
+  ['Somebody\'s got to hold the scorecard, I suppose.', 'I\'ll hold it'],
+];
+const JUDGE_ARM_MS = 5000; // an armed button reverts after this long
+const JUDGE_TAP_GUARD_MS = 400; // ignore taps this soon after arming (no double tap)
+
+// This phone's choice (host: the host's own flag; guests: mirrored from the host's lobby list).
+let myJudgeOnly = false;
+let judgeArmed = false;
+let judgeArmedLine = null;
+let judgeArmTimer = null;
+let judgeArmedAt = 0;
+
+function clearJudgeArm() {
+  clearTimeout(judgeArmTimer);
+  judgeArmTimer = null;
+  judgeArmed = false;
+  judgeArmedLine = null;
+}
+
+function renderJudgeControl() {
+  const lobbyOpen = !game.started;
+  $('judge-only').classList.toggle('hidden', !lobbyOpen);
+  if (!lobbyOpen) clearJudgeArm();
+  const armed = judgeArmed && !myJudgeOnly;
+  $('btn-judge-only').textContent = myJudgeOnly ? 'Mix after all' : armed ? judgeArmedLine[1] : 'Judge Only';
+  $('judge-mock').textContent = armed ? judgeArmedLine[0] : '';
+  $('judge-mock').classList.toggle('hidden', !armed);
+  $('btn-judge-back').classList.toggle('hidden', !armed);
+}
+
+function setMyJudgeOnly(on) {
+  myJudgeOnly = on;
+  if (isHost) {
+    broadcastLobby(); // host: broadcastLobby() already re-renders the judge control
+  } else {
+    if (hostConn && hostConn.open) hostConn.send({ type: 'judgeOnly', on });
+    renderJudgeControl();
+  }
+}
+
+function onJudgeOnlyClick() {
+  if (game.started) return;
+  if (myJudgeOnly) return setMyJudgeOnly(false);
+  if (!judgeArmed) {
+    judgeArmedLine = JUDGE_ONLY_LINES[randomInt(JUDGE_ONLY_LINES.length)];
+    judgeArmed = true;
+    judgeArmedAt = Date.now();
+    judgeArmTimer = setTimeout(() => { clearJudgeArm(); renderJudgeControl(); }, JUDGE_ARM_MS);
+    return renderJudgeControl();
+  }
+  if (Date.now() - judgeArmedAt < JUDGE_TAP_GUARD_MS) return;
+  clearJudgeArm();
+  setMyJudgeOnly(true);
+}
+
+function onJudgeBackClick() {
+  clearJudgeArm();
+  renderJudgeControl();
+}
+
+// Guest: adopt our own flag from a lobby message. The host sends each guest its own
+// judgeOnly flag, so no name matching is needed. Ignored if it is not a boolean.
+function syncJudgeOnlyFromLobby(msg) {
+  if (typeof msg.judgeOnly === 'boolean') {
+    myJudgeOnly = msg.judgeOnly;
+    if (myJudgeOnly) clearJudgeArm();
+  }
+  renderJudgeControl();
 }
 
 function broadcastLobby() {
   const players = currentPlayerList();
   renderPlayers(players);
+  renderJudgeControl();
   updateStartState();
   updateVoteProgress();
-  sendToGuests({ type: 'lobby', players });
+  // Per-guest message: each guest gets its own judgeOnly flag. Same open-check as sendToGuests.
+  for (const g of guests.values()) {
+    if (g.conn.open) g.conn.send({ type: 'lobby', players, judgeOnly: g.judgeOnly === true });
+  }
 }
 
 // One collapsed <details> per list, built from LISTS. Safe to call twice.
@@ -386,12 +476,19 @@ function onListChange(cfg, items, validation) {
   if (isHost && lobbyWheels === 'custom') saveCustomList(cfg, items);
 }
 
+// Host: players who will mix (everyone except the judge-only players).
+function competitorCount() {
+  let n = myJudgeOnly ? 0 : 1;
+  for (const g of guests.values()) if (g.judgeOnly !== true) n++;
+  return n;
+}
+
 // Start needs every list valid; say which ones are not.
 function updateStartState() {
   if (game.started) return;
   const bad = LISTS.filter((c) => lobby.has(c.id) && !lobby.get(c.id).validation.ok);
   const notes = [];
-  if (guests.size + 1 < MIN_PLAYERS) notes.push(`Need at least ${MIN_PLAYERS} players to start`);
+  if (competitorCount() < MIN_PLAYERS) notes.push(`Need at least ${MIN_PLAYERS} people mixing`);
   for (const c of bad) notes.push(`${c.title}: ${lobby.get(c.id).validation.error}`);
   $('btn-start').disabled = notes.length > 0 || lobby.size < LISTS.length;
   setStatus('start-msg', notes.join(' \u00b7 '), true);
@@ -461,6 +558,7 @@ function stateMessage(forName) {
     reveal: game.phase === 'revealed' ? game.reveal : null,
     champion: game.phase === 'done' ? game.champion : null,
     final: game.final,
+    playerCount: game.playerCount,
     roundSec: game.roundSec,
     timer: game.timer ? { timerId: game.timer.timerId, durationMs: game.roundSec * 1000, remainingMs: Math.max(0, game.timer.endsAt - Date.now()) } : null,
     heats: game.heats,
@@ -515,7 +613,7 @@ function createRoom() {
     conn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'join' && typeof msg.name === 'string') {
-        guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest' });
+        guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest', judgeOnly: false });
         if (game.started && rebindHeatEntry(conn.peer, guests.get(conn.peer).name)) {
           sendToGuests({ type: 'heats', heats: game.heats, heat: game.heat, final: game.final });
         }
@@ -526,6 +624,12 @@ function createRoom() {
         }
         conn.send(settingsMessage(game.started ? game.roundSec : lobbyRoundSec));
         if (game.started) conn.send(stateMessage(guests.get(conn.peer).name));
+      } else if (msg.type === 'judgeOnly') {
+        const g = guests.get(conn.peer);
+        if (g && typeof msg.on === 'boolean' && !game.started) {
+          g.judgeOnly = msg.on;
+          broadcastLobby();
+        }
       } else if (msg.type === 'scores') {
         const g = guests.get(conn.peer);
         if (g) conn.send({ type: 'scoresAck', heat: msg.heat, ok: acceptScores(conn.peer, g.name, msg.heat, msg.scores) });
@@ -614,6 +718,7 @@ function joinRoom() {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'lobby' && Array.isArray(msg.players)) {
         renderPlayers(msg.players);
+        syncJudgeOnlyFromLobby(msg);
       } else if (msg.type === 'list') {
         const cfg = listById(msg.list);
         if (cfg && isValidLobbyItems(msg.items)) {
@@ -632,6 +737,9 @@ function joinRoom() {
         if (!heats) return;
         game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
         game.started = true;
+        game.playerCount = parsePlayerCount(msg.playerCount);
+        clearJudgeArm();
+        renderJudgeControl();
         game.lists = lists;
         game.heats = heats;
         game.heat = msg.heat;
@@ -711,6 +819,9 @@ function applyState(msg) {
   const stepsValid = !steps.some((st) => !st) && steps.every((st) => st.spin.spinId === steps[0].spin.spinId);
   game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
   game.started = true;
+  game.playerCount = parsePlayerCount(msg.playerCount);
+  clearJudgeArm();
+  renderJudgeControl();
   game.lists = lists;
   game.heats = round.heats;
   game.heat = round.heat;
@@ -747,7 +858,7 @@ function applyState(msg) {
 }
 
 function startGame() {
-  if (!isHost || editors.size < LISTS.length || guests.size + 1 < MIN_PLAYERS) return;
+  if (!isHost || editors.size < LISTS.length || competitorCount() < MIN_PLAYERS) return;
   const lists = {};
   for (const cfg of LISTS) {
     const items = editors.get(cfg.id).getItems();
@@ -758,13 +869,18 @@ function startGame() {
   game.started = true;
   game.lists = lists;
   game.spinCount = 0;
-  game.heats = buildHeats([{ id: peer.id, name: myName }, ...[...guests].map(([id, g]) => ({ id, name: g.name }))]);
+  // Judge-only players (host included) sit in no heat, so they judge every heat.
+  const mixers = [...guests].filter(([, g]) => g.judgeOnly !== true).map(([id, g]) => ({ id, name: g.name }));
+  if (!myJudgeOnly) mixers.unshift({ id: peer.id, name: myName });
+  game.heats = buildHeats(mixers);
+  game.playerCount = guests.size + 1; // everyone in the room, judge-only included
+  clearJudgeArm();
   game.heat = 0;
   game.final = false;
   game.roundSec = lobbyRoundSec;
   game.timerCount = 0;
   resetVoting();
-  sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
+  sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, playerCount: game.playerCount, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
   showGame();
 }
 
@@ -996,6 +1112,11 @@ function buildHeats(players) {
   return heats;
 }
 
+// Players in the room at Start (validated), or null to fall back to counting the heats.
+function parsePlayerCount(n) {
+  return Number.isInteger(n) && n >= 2 && n <= 100 ? n : null;
+}
+
 // Validate heats and the current heat index from the host; returns a clean copy or null.
 function parseHeats(heats, heat) {
   if (!Array.isArray(heats) || heats.length < 1 || heats.length > 50) return null;
@@ -1150,8 +1271,10 @@ function judgeDrinks(id) {
   const heat = game.heats[game.heat];
   if (!heat) return [];
   const mine = heat.findIndex((p) => p.id === id);
-  // Count players from the regular heats only: finalists also sit in the final heat.
-  if (mine >= 0 && game.heats.slice(0, regularHeatCount()).flat().length > 3) return [];
+  // Players in the room at Start, judge-only included. Fallback (older host): count players in
+  // the regular heats only, since finalists also sit in the final heat.
+  const total = game.playerCount || game.heats.slice(0, regularHeatCount()).flat().length;
+  if (mine >= 0 && total > 3) return [];
   return heat.map((p, i) => i).filter((i) => i !== mine);
 }
 
@@ -1545,10 +1668,13 @@ function resetGame() {
   game.heats = [];
   game.heat = 0;
   game.final = false;
+  game.playerCount = null;
   game.timer = null;
   game.timerCount = 0;
   resetVoting();
   setStatus('vote-status', '');
+  clearJudgeArm();
+  renderJudgeControl();
 }
 
 // Host: send everyone back to the lobby with the current lists and round time.
@@ -1634,6 +1760,8 @@ $('name-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !$('btn-join').disabled && $('code-input').value.trim()) joinRoom();
 });
 $('btn-start').addEventListener('click', startGame);
+$('btn-judge-only').addEventListener('click', onJudgeOnlyClick);
+$('btn-judge-back').addEventListener('click', onJudgeBackClick);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-timer').addEventListener('click', startTimer);
 $('btn-judge').addEventListener('click', startJudging);

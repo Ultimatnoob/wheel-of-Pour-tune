@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Judge only (see "Next")
+**Next up:** Phone checks in "Not yet verified"
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -8,12 +8,12 @@
 - Odd player count: the last heat is a three-way, so nobody sits out.
 - After all heats, the two heat winners with the highest score % play a final with a fresh spin (a % is an average, so heats with different judge counts compare fairly).
 - With only one heat (2–3 players), or only one heat winner overall, there is no final: the host crowns the champion straight away. Finalists tied on % are separated by Taste average, then the earlier heat; a tied heat sends all its tied winners into the running. A tie in the final makes co-champions.
-- 2 or 3 players: allowed. Everyone votes on the other drinks (never their own), and ties are allowed. 4+ players: competitors can't vote.
+- 2 or 3 players in the room (judge-only players included): allowed. Everyone votes on the other drinks (never their own), and ties are allowed. 4+ players: competitors can't vote.
 - Scoring: each judge scores every drink in the heat (except their own) 1–5 on three fixed categories: Taste (counts double), Theme (how well it answers the spirit + theme spin) and Presentation (glass, garnish, colour). A drink's score is its weighted average across its judges as a % of the maximum (20 points), e.g. Taste 4, Theme 3, Presentation 5 = (8+3+5)/20 = 80%.
 - Heat winner: highest %. Tiebreak: higher Taste average; if still tied, it's a tie.
 - Scores stay hidden until the host reveals. Judges can change their scores until then. The host sees how many judges have submitted and can reveal at any time. The reveal shows each drink's % and its per-category averages.
 - Judging starts when the host taps Start judging after time's up (so competitors can bring their drinks over).
-- Start needs at least 2 players.
+- Start needs at least 2 people mixing (players who chose Judge only sit out the mixing and judge every heat).
 - Round time: host picks it in the lobby, default 5 minutes. Once both wheels have landed, the host taps a Start timer button (so competitors can get in place first), and the countdown runs on every phone.
 
 ## Done
@@ -34,25 +34,10 @@
 - [x] Full bar lists: the agreed Full bar Spirits and Themes lists are stored as data (`fullBar` on each list config in app.js), ready for the Wheels selector; no visible change yet (reviewed; nothing to test in a browser until the Wheels selector uses them)
 - [x] Wheels selector: the host's lobby has a Wheels choice (Home bar / Full bar / Custom) that sets both lists at once on every phone; players see "Wheels: …" read-only; editing an entry on a preset switches to Custom keeping the edit; hosts whose saved lists match neither preset start on Custom; Reset to defaults is gone; the choice is remembered on the host (code complete and reviewed; browser test pending, see below)
 - [x] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so Home bar or Full bar, then Custom, brings them back on every phone (also after a reload); editing on a preset starts a new Custom from that preset, replacing the old one; an emptied list never overwrites the saved Custom list (code complete and reviewed; browser test pending, see below)
+- [x] Judge only: every phone in the lobby (host included) has a Judge Only button; the first tap shows a random mocking line with its confirm label and a "Fine, I'll mix" back-out (reverts after ~5 s); confirming puts the player in no heat so they judge every heat; "Mix after all" switches back with no mocking; judge-only players show a "judging" tag on every phone; the choice locks at Start and is kept across New game; Start needs at least 2 people mixing (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Judge only: in the lobby every phone (host included) has a "Judge Only" button to sit out the mixing and judge every heat
-  - First tap: the button turns into a confirm button and a mocking line shows under it, picked at random from the list below, with its paired confirm label, plus a "Fine, I'll mix" back-out button. No tap within about 5 s reverts it. On-page only, no browser dialog.
-  - Second tap confirms: the player is in no heat and judges every heat (like a late joiner).
-  - Tapping again switches back to competing straight away, with no mocking.
-  - Judge-only players show a small tag in the player list on every phone (e.g. "Sam · judging").
-  - The choice locks when the host taps Start. Start needs at least 2 competitors, not 2 players; otherwise the line under Start reads "Need at least 2 people mixing".
-  - Mocking lines → confirm labels:
-    1. "Ah, a critic. Everyone's a critic." → Yes, I'm a critic
-    2. "All the drinking, none of the washing up. Bold." → Hand me a scorecard
-    3. "Can't mix, won't mix?" → Won't mix
-    4. "Couldn't stand the heat? Get out of the bar." → Getting out
-    5. "Tasting is a job too. Technically." → It's a job
-    6. "Scared of a cocktail shaker?" → Terrified
-    7. "You do know you'll be judged for this." → Judge me, then
-    8. "The bar will remember this." → Let it remember
-    9. "All palate, no talent. Got it." → Guilty
-    10. "Somebody's got to hold the scorecard, I suppose." → I'll hold it
+- Nothing planned. Next: run the "Not yet verified" checks on real phones.
 
 ## Browser run 2026-12-20 (desktop Chrome tabs, not phones)
 - Lobby (desktop Chrome, several tabs as host + players, not phones): create room, join by invite link and by code; player lists update on all tabs.
@@ -182,3 +167,15 @@ Desktop-tab results are in the section above; still needed on real phones: every
   3. On Home bar, edit one entry: the choice flips to Custom. Pick Full bar, then Custom: you get Home bar with that one edit, not the older Custom lists.
   4. On Custom, delete every entry of Spirits (Start shows the error). Pick Home bar, then Custom: Spirits comes back as the last non-empty Custom list.
   5. Returning host from before this change: in devtools set `wheel-of-pour-tune.spirits` and `wheel-of-pour-tune.themes` to non-preset lists and remove `wheel-of-pour-tune.wheels` and both `.custom` keys; reload and create a room: starts on Custom with those lists. Pick Home bar, then Custom: they come back.
+- [ ] Judge only: host + 2–3 phones via GitHub Pages (never run in a browser yet)
+  1. Phone A taps Judge Only: the button shows a confirm label (e.g. "Yes, I'm a critic"), the paired mocking line appears under it, and "Fine, I'll mix" shows. No browser dialog. Try a fast double tap: it must not arm and confirm in one go.
+  2. Tap Fine, I'll mix: back to Judge Only at once. Arm again and wait ~5 s: reverts on its own. Arm a few times: the lines vary.
+  3. Arm and confirm: A shows "judging" in the player list on every phone and its button reads "Mix after all". Tap it: back to competing at once, no mocking, tag gone everywhere.
+  4. The host does the same: its tag reads "host · judging".
+  5. Host + A with A judge-only: Start is disabled and the line reads "Need at least 2 people mixing". A taps Mix after all: Start enables.
+  6. Host judge-only with A and B mixing: Judge Only disappears on Start; the host sees "You're judging: A vs B", gets both judging cards, sees "N of M judges in", and can reveal and Crown; the champion screen shows on every phone.
+  7. Host, A, B mixing and C judge-only (4 in the room): competitors get no score cards; only C judges. Then host + A mixing and B judge-only (3 in the room): the host and A score each other's drink and B scores both.
+  8. Arm Judge Only on a phone and have the host tap Start within 5 s: the control disappears and that phone is mixing.
+  9. A judge-only phone reloads mid-game and rejoins with the same name: lands as a judge. After Crown, New game: the tags and buttons match what they were (a phone that rejoined mid-game shows Judge Only again).
+  10. Two phones with the same name, one judge-only: each phone's button matches its own tag.
+  11. On a ~375×667 portrait phone the armed state (confirm button, mocking line, back-out) fits without pushing Start off screen badly.
