@@ -63,19 +63,20 @@ function listEl(tag, className, text) {
 
 // Host editor. opts.showTitle (default true) renders the list title heading.
 // opts.onChange(items, validation) fires on creation and on every change.
-// Returns { getItems() } where getItems() is the cleaned list.
+// opts.onEdit() fires only on user edits (typing, remove, add), not on creation or setItems.
+// Returns { getItems(), setItems(items) } where getItems() is the cleaned list.
 function createListEditor(container, config, opts = {}) {
   const onChange = opts.onChange || (() => {});
+  const onEdit = opts.onEdit || (() => {});
   let rows = loadList(config);
 
   container.textContent = '';
   const rowsEl = listEl('div', 'editor-rows');
   const addBtn = listEl('button', 'secondary small', `Add ${config.noun}`);
-  const resetBtn = listEl('button', 'secondary small', 'Reset to defaults');
   const countEl = listEl('p', 'editor-count');
   const msgEl = listEl('p', 'status editor-msg');
   const actions = listEl('div', 'editor-actions');
-  actions.append(addBtn, resetBtn);
+  actions.append(addBtn);
   if (opts.showTitle !== false) container.append(listEl('h3', null, config.title));
   container.append(rowsEl, actions, countEl, msgEl);
 
@@ -105,6 +106,7 @@ function createListEditor(container, config, opts = {}) {
       input.addEventListener('input', () => {
         rows[i] = input.value;
         refresh(true);
+        onEdit();
       });
       const remove = listEl('button', 'icon-btn', '\u00d7');
       remove.setAttribute('aria-label', `Remove ${config.noun} ${i + 1}`);
@@ -112,6 +114,7 @@ function createListEditor(container, config, opts = {}) {
         rows.splice(i, 1);
         renderRows();
         refresh(true);
+        onEdit();
       });
       row.append(input, remove);
       rowsEl.appendChild(row);
@@ -125,17 +128,19 @@ function createListEditor(container, config, opts = {}) {
     const inputs = rowsEl.querySelectorAll('input');
     inputs[inputs.length - 1].focus();
     refresh(true);
+    onEdit();
   });
 
-  resetBtn.addEventListener('click', () => {
-    rows = config.defaults.slice();
+  // Replace the whole list (used by presets). Saves and fires onChange, not onEdit.
+  function setItems(items) {
+    rows = cleanList(items).slice(0, LIST_ROWS_MAX);
     renderRows();
     refresh(true);
-  });
+  }
 
   renderRows();
   refresh(false);
-  return { getItems };
+  return { getItems, setItems };
 }
 
 // Player view: a read-only list. Safe for arbitrary text (textContent only).

@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Wheels selector (see "Next")
+**Next up:** Custom keeps your own lists (see "Next")
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -32,15 +32,9 @@
 - [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
 - [x] Drop players who leave: the host removes a player when their tab closes or reloads (right away) or their connection fails (no goodbye), so the player list, Start and the "N of M judges in" count stay right; players see "Disconnected from the host." if the host vanishes; a page restored from the back/forward cache (iOS Safari) reloads so the player can rejoin (code complete and reviewed; tested in desktop Chrome tabs; phone test pending, see below)
 - [x] Full bar lists: the agreed Full bar Spirits and Themes lists are stored as data (`fullBar` on each list config in app.js), ready for the Wheels selector; no visible change yet (reviewed; nothing to test in a browser until the Wheels selector uses them)
+- [x] Wheels selector: the host's lobby has a Wheels choice (Home bar / Full bar / Custom) that sets both lists at once on every phone; players see "Wheels: …" read-only; editing an entry on a preset switches to Custom keeping the edit; hosts whose saved lists match neither preset start on Custom; Reset to defaults is gone; the choice is remembered on the host (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Wheels selector: one per-game "Wheels" choice in the host's lobby, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once
-  - Home bar (default for new hosts): today's beginner defaults. Full bar: the `fullBar` lists in app.js.
-  - Picking Home bar or Full bar loads both lists on the host and every phone; players see the chosen option read-only.
-  - Editing any entry of either list while on Home bar or Full bar switches the choice to Custom, starting from the lists as they were.
-  - Returning hosts whose saved lists match neither preset start on Custom with those lists, so nothing is lost.
-  - Remove the "Reset to defaults" button: picking a preset is the reset.
-  - The choice is remembered on the host's phone.
 - [ ] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so picking Home bar or Full bar and then Custom again restores them (until then, picking a preset replaces the edited lists).
 - [ ] Judge only: in the lobby every phone (host included) has a "Judge Only" button to sit out the mixing and judge every heat
   - First tap: the button turns into a confirm button and a mocking line shows under it, picked at random from the list below, with its paired confirm label, plus a "Fine, I'll mix" back-out button. No tap within about 5 s reverts it. On-page only, no browser dialog.
@@ -79,7 +73,7 @@ Desktop-tab results are in the section above; still needed on real phones: every
   3. Host renames an entry, adds one, removes one. A and B update live while the host types.
   4. Host removes entries down to 5: muted "6–8 options works best" hint appears, Start stays enabled. At 6–8 the hint disappears; at 9–12 it returns.
   5. Host blanks entries until under 2: red "Add at least 2 spirits to start", Start disabled. Adds past 12: "12 spirits max: remove some to start", Start disabled. Whitespace-only rows are not counted. Phones keep updating live while out of range.
-  6. "Reset to defaults" restores the 8 defaults on the host and both phones.
+  6. Picking Home bar restores the 4 defaults on the host and both phones.
   7. Edit the list, reload the host page, create a new room: the edited list is pre-filled.
   8. Host taps Start: all three phones show the same wheel, short slice labels (e.g. "Whiskey", "Sugarcane", "Brandy/Cognac"), and only the host has Spin.
   9. Host taps Spin: all phones animate about 4s, land on the same slice at about the same time, and show the full name (e.g. "Sugarcane (white rum, dark rum, or cachaça)") in large text. Spin is disabled while spinning; spin again works.
@@ -87,7 +81,7 @@ Desktop-tab results are in the section above; still needed on real phones: every
   11. On a ~375×667 portrait phone, heading, wheel, Spin and result fit without scrolling. Try a 60-character entry name.
 - [ ] Theme wheel: host + 2 phones via GitHub Pages (never run in a browser yet)
   1. Host creates a room. Lobby shows two collapsed panels, "Spirits · 8 spirits" and "Themes · 8 themes", then the player list stays visible and Start is easy to reach. No message under Start.
-  2. Host opens Themes: the 8 defaults (Tiki … Color challenge). Rename, add and remove entries; blanks are ignored; outside 6–8 the "6–8 options works best" hint shows; "Reset to defaults" restores the 8. The panel summary count updates live. Collapse and reopen both panels.
+  2. Host opens Themes: the 8 defaults (Tiki … Color challenge). Rename, add and remove entries; blanks are ignored; outside 6–8 the "6–8 options works best" hint shows; Picking Home bar restores the 4 defaults on the host and both phones. The panel summary count updates live. Collapse and reopen both panels.
   3. Host cuts Themes to 1 entry and collapses it: its summary turns red, Start is disabled and the line under Start reads "Themes: Add at least 2 themes to start". Break Spirits too: both lists are named. Fix both: Start enables and the message clears.
   4. Phones A and B join: both panels show read-only and update live (contents and counts) while the host edits either list.
   5. Host taps Start: every phone shows the "Spirit wheel"; only the host has Spin, and the host's "Next: theme wheel" is disabled.
@@ -164,7 +158,7 @@ Desktop-tab results are in the section above; still needed on real phones: every
 - [ ] Beginner-friendly default wheels: host + 1 phone via GitHub Pages (never run in a browser yet). Supersedes the default counts and the 6–8 hint in the spirit wheel and theme wheel checks above (spirit steps 1, 4, 6, 8, 9; theme steps 1, 2).
   1. In a fresh browser (or after clearing site data), host creates a room: panels read "Spirits · 4 spirits" and "Themes · 4 themes"; neither list shows a hint; Start enables once a phone joins.
   2. Host opens Spirits: Vodka, Rum, Tequila, Whiskey. Opens Themes: Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice). Phone A sees the same lists read-only.
-  3. Host cuts Spirits to 3: muted "4–8 options works best" hint shows, Start stays enabled. Back to 4: hint clears. "Reset to defaults" restores the 4 spirits and 4 themes on both phones.
+  3. Host cuts Spirits to 3: muted "4–8 options works best" hint shows, Start stays enabled. Back to 4: hint clears. Picking Home bar restores the 4 spirits and 4 themes on the host and both phones.
   4. A host with lists saved before this change (edit a list, then reload): the saved lists still load, not the new defaults.
   5. Start and Spin: the 4-slice spirit wheel and 4-slice theme wheel draw cleanly (labels readable, no gaps or overlapping colours) and land in sync on both phones; theme slice labels read "Citrusy", "Tropical", "Dessert", "Cozy winter"; the summary card shows both results, with the theme's full name and hint in brackets (e.g. "Citrusy (lemon, lime, orange)").
 - [ ] Drop players who leave: host + 2 phones via GitHub Pages
@@ -173,3 +167,12 @@ Desktop-tab results are in the section above; still needed on real phones: every
   3. A player locks their phone for 10–20 s, then unlocks: they are not dropped (or, if dropped, rejoining with the same name keeps their role).
   4. On iPhone Safari, a player goes to another site and taps Back: the page reloads with the code filled in and they can rejoin.
   5. The host closes their tab: players show "Disconnected from the host." within about a minute.
+- [ ] Wheels selector: host + 1 phone via GitHub Pages (never run in a browser yet)
+  1. Clear site data on the host, create a room: the Wheels choice shows Home bar and both lists show the Home bar defaults; no "Reset to defaults" button under either list. Phone A joins: it shows "Wheels: Home bar" read-only, no select.
+  2. Host picks Full bar: both lists on the host and phone A switch to the Full bar entries (8 spirits, 8 themes) and A reads "Wheels: Full bar".
+  3. Host edits one entry (then also add and remove one): the choice flips to Custom, the edit stays, and A reads "Wheels: Custom" with the edited lists.
+  4. Host picks Home bar: both lists return to the defaults on both phones. Edit again, then pick Custom: the lists don't change.
+  5. Pick Full bar, reload the host, create a new room: still Full bar with the Full bar lists. Pick Custom after an edit, reload: still Custom with the edited lists.
+  6. Host with old saved lists matching neither preset (set the spirits key in devtools to a custom array and remove `wheel-of-pour-tune.wheels`, reload): a new room starts on Custom with those lists.
+  7. Play a game through Crown and tap New game: phone A still shows the right "Wheels: …" line. A phone B that joins after a change shows the right line straight away.
+  8. On a ~375×667 portrait phone the Wheels row, both panels, Round time and Start fit sensibly.
