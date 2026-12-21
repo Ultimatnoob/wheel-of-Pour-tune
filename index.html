@@ -49,18 +49,14 @@
       <p id="lobby-status" class="status">Waiting for players...</p>
     </section>
 
-    <!-- Screen 3: game (the wheel) -->
+    <!-- Screen 3: game (all wheels side by side) -->
     <section id="screen-game" class="screen">
       <h2 id="game-title"></h2>
       <p id="role-line" class="role-line"></p>
-      <div id="wheel-container"></div>
+      <!-- One column per list (caption + wheel), built by app.js. -->
+      <div id="wheels"></div>
       <button id="btn-spin" class="hidden">Spin</button>
-      <button id="btn-next" class="secondary hidden">Next</button>
       <button id="btn-timer" class="hidden">Start timer</button>
-      <div id="result" class="result empty">
-        <p id="result-label" class="result-label"></p>
-        <p id="result-name" class="result-name"></p>
-      </div>
       <div id="summary" class="summary hidden"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
       <p id="game-status" class="status"></p>

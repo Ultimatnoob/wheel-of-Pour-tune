@@ -8,14 +8,12 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1 (easy to
 const CODE_LENGTH = 6;
 
 // A list wheel is described by a config. LISTS is the order of the wheels in a game:
-// a stage is an index into LISTS. Nothing else in this file names a specific list.
+// the order in LISTS is the spin order. Nothing else in this file names a specific list.
 const SPIRIT_LIST = {
   id: 'spirit',
   title: 'Spirits',
   noun: 'spirit',
-  wheelTitle: 'Spirit wheel',
   summaryLabel: 'Spirit',
-  resultLabel: 'Your spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
   defaults: [
     'Whiskey (bourbon or rye)',
@@ -32,9 +30,7 @@ const THEME_LIST = {
   id: 'theme',
   title: 'Themes',
   noun: 'theme',
-  wheelTitle: 'Theme wheel',
   summaryLabel: 'Theme',
-  resultLabel: 'Your theme',
   storageKey: 'wheel-of-pour-tune.themes',
   defaults: ['Tiki', 'Brunch', 'Dessert', 'Holiday', 'Sour', 'Spirit-forward', 'Low-ABV', 'Color challenge'],
 };
@@ -65,19 +61,20 @@ const lobby = new Map(); // id -> { items, validation }
 
 // Every phone keeps this mirror so it can build the summary; the host also uses it
 // for late joiners. game.lists[id] = { items, spin } with
-// spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms).
-// game.stage indexes LISTS. spinCount is host only.
+// spin = { index, offset, turns, spinId, durationMs, endsAt } (endsAt is host clock, ms; host only).
+// One spin sequence (all lists, in LISTS order) shares a spinId. spinCount is host only.
 // game.heats = [[{ id, name }, ...], ...] (peer ids); game.heat = current heat index.
-const game = { started: false, stage: 0, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
+const game = { started: false, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
 // game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
 // Lobby round time in seconds (host's choice, mirrored to players); copied to game.roundSec at Start.
 let lobbyRoundSec = DEFAULT_ROUND_MINUTES * 60;
 
-// Everyone: the wheel and the spin currently shown.
-let wheel = null;
-let currentSpinId = null;
-let spinning = false;
-let landed = false; // the current stage's wheel has stopped on a result
+// Everyone: the wheels (list id -> wheel) and the spin sequence currently shown.
+const wheels = new Map();
+let currentSpinId = null; // spinId of the running/last sequence; null after a reset
+let sequenceTimers = []; // pending per-wheel start timeouts of the running sequence
+let spinning = false; // true until the LAST wheel lands
+let landed = false; // every wheel has stopped on a result
 
 // ---------- helpers ----------
 
@@ -187,11 +184,12 @@ function isValidLobbyItems(items) {
 
 function isValidSpin(spin, count) {
   if (!spin || typeof spin !== 'object') return false;
-  const { index, offset, turns, spinId, durationMs } = spin;
+  const { index, offset, turns, spinId, durationMs, delayMs } = spin;
   return Number.isInteger(index) && index >= 0 && index < count
     && Number.isFinite(offset) && offset >= 0 && offset <= 1
     && Number.isFinite(turns) && turns >= 0 && turns <= 20
     && Number.isFinite(durationMs) && durationMs >= 0 && durationMs <= 10000
+    && (delayMs === undefined || (Number.isFinite(delayMs) && delayMs >= 0 && delayMs <= 20000))
     && Number.isFinite(spinId);
 }
 
@@ -214,59 +212,30 @@ function parseLists(arr, withSpin) {
   return out;
 }
 
-function currentCfg() {
-  return LISTS[game.stage];
-}
-
-function isFinalStage() {
-  return game.stage === LISTS.length - 1;
-}
-
-function resetStageView() {
-  landed = false;
-  $('result').classList.add('empty');
-  $('result').classList.remove('hidden');
+function hideSummary() {
   $('summary').classList.add('hidden');
-  updateControls();
 }
 
-// Spin and Next buttons (host only).
+// Spin button (host only) and Start timer button.
 function updateControls() {
   $('btn-spin').disabled = spinning || !!game.timer;
-  const next = LISTS[game.stage + 1];
-  $('btn-next').classList.toggle('hidden', !isHost || !next);
-  if (next) {
-    $('btn-next').textContent = `Next: ${next.wheelTitle.toLowerCase()}`;
-    $('btn-next').disabled = !landed || spinning;
-  }
   updateTimerButton();
 }
 
-// The current wheel has stopped: show its result, or the summary card on the last stage.
+// Every wheel has stopped: show the summary card (all lists' results).
 function showLanded() {
   landed = true;
-  const cfg = currentCfg();
-  const entry = game.lists[cfg.id];
-  if (isFinalStage()) {
-    const box = $('summary');
-    box.textContent = '';
-    for (const c of LISTS) {
-      const e = game.lists[c.id];
-      if (!e || !e.spin) continue;
-      const line = document.createElement('p');
-      line.className = 'summary-line';
-      line.textContent = `${c.summaryLabel}: ${e.items[e.spin.index]}`;
-      box.appendChild(line);
-    }
-    $('result').classList.add('empty');
-    $('result').classList.add('hidden');
-    box.classList.remove('hidden');
-  } else {
-    $('result-label').textContent = cfg.resultLabel;
-    $('result-name').textContent = entry.items[entry.spin.index];
-    $('result').classList.remove('empty');
-    $('result').classList.remove('hidden');
+  const box = $('summary');
+  box.textContent = '';
+  for (const c of LISTS) {
+    const e = game.lists[c.id];
+    if (!e || !e.spin) continue;
+    const line = document.createElement('p');
+    line.className = 'summary-line';
+    line.textContent = `${c.summaryLabel}: ${e.items[e.spin.index]}`;
+    box.appendChild(line);
   }
+  box.classList.remove('hidden');
   updateControls();
 }
 
@@ -275,39 +244,88 @@ function setSpinning(value) {
   updateControls();
 }
 
-// Show the game screen with a fresh, unspun wheel for this stage.
-function showGame(stage) {
-  if (!wheel) wheel = createWheel($('wheel-container'));
-  game.stage = stage;
-  const cfg = currentCfg();
-  $('game-title').textContent = cfg.wheelTitle;
-  renderRole();
-  wheel.setItems(game.lists[cfg.id].items);
+// One column per list (caption + wheel), built once. Safe to call twice.
+function buildWheels() {
+  if (wheels.size > 0) return;
+  const root = $('wheels');
+  root.textContent = '';
+  for (const cfg of LISTS) {
+    const col = document.createElement('div');
+    col.className = 'wheel-col';
+    const caption = document.createElement('p');
+    caption.className = 'wheel-caption';
+    caption.textContent = cfg.title;
+    const box = document.createElement('div');
+    col.append(caption, box);
+    root.appendChild(col);
+    wheels.set(cfg.id, createWheel(box));
+  }
+}
+
+// Cancel the running sequence: clear pending wheel starts and invalidate its spinId.
+function cancelSequence() {
+  for (const t of sequenceTimers) clearTimeout(t);
+  sequenceTimers = [];
   currentSpinId = null;
-  spinning = false;
+}
+
+// Fresh game view: every wheel unspun, no summary, no timer, nothing spinning.
+function resetWheels() {
+  cancelSequence();
+  buildWheels();
+  for (const cfg of LISTS) {
+    const entry = game.lists[cfg.id];
+    entry.spin = null;
+    wheels.get(cfg.id).setItems(entry.items);
+  }
+  hideSummary();
   stopTimer();
   game.timer = null;
-  resetStageView();
+  spinning = false;
+  landed = false;
+  updateControls();
+}
+
+function showGame() {
+  $('game-title').textContent = 'Spin the wheels';
+  renderRole();
+  resetWheels();
   $('btn-spin').classList.toggle('hidden', !isHost);
   showScreen('screen-game');
 }
 
-// Animate (or jump to) a spin of the current stage's list. durationMs 0 = already landed.
-function runSpin(spin, durationMs) {
-  currentSpinId = spin.spinId;
-  if (durationMs <= 0) {
-    wheel.showAt(spin.index, spin.offset);
-    setSpinning(false);
-    showLanded();
-    return;
+// Run one spin sequence on this phone. steps = [{ cfg, spin, delay, remaining }] in LISTS order:
+// delay = ms until that wheel starts, remaining = ms until it lands (<= 0: already landed).
+// A newer sequence cancels this one (checked via spinId and cleared timeouts).
+function runSequence(spinId, steps) {
+  cancelSequence();
+  currentSpinId = spinId;
+  hideSummary();
+  landed = false;
+  const last = steps[steps.length - 1];
+  for (const step of steps) {
+    const { cfg, spin, delay, remaining } = step;
+    const wheel = wheels.get(cfg.id);
+    if (remaining <= 0) {
+      wheel.showAt(spin.index, spin.offset);
+      continue;
+    }
+    const durationMs = Math.max(300, Math.min(spin.durationMs, remaining));
+    sequenceTimers.push(setTimeout(() => {
+      if (currentSpinId !== spinId) return;
+      wheel.spinTo({ index: spin.index, offset: spin.offset, turns: spin.turns, durationMs }).then((finished) => {
+        if (!finished || currentSpinId !== spinId || step !== last) return;
+        setSpinning(false);
+        showLanded();
+      });
+    }, Math.max(0, delay)));
   }
-  resetStageView();
-  setSpinning(true);
-  wheel.spinTo({ index: spin.index, offset: spin.offset, turns: spin.turns, durationMs }).then((finished) => {
-    if (!finished || currentSpinId !== spin.spinId) return;
+  if (last.remaining <= 0) {
     setSpinning(false);
     showLanded();
-  });
+  } else {
+    setSpinning(true);
+  }
 }
 
 // ---------- host ----------
@@ -346,37 +364,52 @@ function sendToGuests(msg) {
   }
 }
 
+// Host: spin every wheel in LISTS order; each starts when the previous one lands.
+// Everything is decided here and sent in one message so phones need nothing else.
 function spinWheel() {
-  if (!isHost || !game.started || spinning) return;
-  const cfg = currentCfg();
-  const entry = game.lists[cfg.id];
-  const spin = {
-    index: randomInt(entry.items.length),
-    offset: 0.2 + 0.6 * (randomInt(1000001) / 1000000),
-    turns: 5 + randomInt(3),
-    spinId: ++game.spinCount,
-    endsAt: Date.now() + SPIN_DURATION_MS,
-  };
-  entry.spin = spin;
-  sendToGuests({
-    type: 'spin',
-    list: cfg.id,
-    index: spin.index,
-    offset: spin.offset,
-    turns: spin.turns,
-    durationMs: SPIN_DURATION_MS,
-    spinId: spin.spinId,
+  if (!isHost || !game.started || spinning || game.timer) return;
+  const spinId = ++game.spinCount;
+  const now = Date.now();
+  const spins = LISTS.map((cfg, i) => {
+    const entry = game.lists[cfg.id];
+    const delayMs = i * SPIN_DURATION_MS;
+    const spin = {
+      index: randomInt(entry.items.length),
+      offset: 0.2 + 0.6 * (randomInt(1000001) / 1000000),
+      turns: 5 + randomInt(3),
+      spinId,
+      durationMs: SPIN_DURATION_MS,
+      endsAt: now + delayMs + SPIN_DURATION_MS,
+    };
+    entry.spin = spin;
+    return { list: cfg.id, index: spin.index, offset: spin.offset, turns: spin.turns, delayMs, durationMs: SPIN_DURATION_MS };
   });
-  runSpin(spin, SPIN_DURATION_MS);
+  sendToGuests({ type: 'spin', spinId, spins });
+  runSequence(spinId, LISTS.map((cfg, i) => ({
+    cfg,
+    spin: game.lists[cfg.id].spin,
+    delay: spins[i].delayMs,
+    remaining: spins[i].delayMs + SPIN_DURATION_MS,
+  })));
 }
 
-// Host: move every phone to the next wheel (only once the current one has landed).
-function nextWheel() {
-  if (!isHost || !game.started || spinning || !landed || game.stage + 1 >= LISTS.length) return;
-  const next = LISTS[game.stage + 1];
-  game.lists[next.id].spin = null;
-  sendToGuests({ type: 'stage', list: next.id });
-  showGame(game.stage + 1);
+// Player: validate a 'spin' message (every list exactly once, one shared spinId) and run it.
+function onSpinMessage(msg) {
+  if (!game.started || wheels.size === 0 || !Number.isFinite(msg.spinId) || !Array.isArray(msg.spins) || msg.spins.length !== LISTS.length) return;
+  const byList = new Map();
+  for (const sp of msg.spins) {
+    const cfg = sp && listById(sp.list);
+    if (!cfg || byList.has(cfg.id) || !Number.isFinite(sp.delayMs) || !isValidSpin({ ...sp, spinId: msg.spinId }, game.lists[cfg.id].items.length)) return;
+    byList.set(cfg.id, sp);
+  }
+  const steps = LISTS.map((cfg) => {
+    const sp = byList.get(cfg.id);
+    const delay = sp.delayMs;
+    const spin = { index: sp.index, offset: sp.offset, turns: sp.turns, spinId: msg.spinId, durationMs: sp.durationMs };
+    game.lists[cfg.id].spin = spin;
+    return { cfg, spin, delay, remaining: delay + sp.durationMs };
+  });
+  runSequence(msg.spinId, steps);
 }
 
 // What a late joiner needs to catch up with the game.
@@ -385,7 +418,6 @@ function stateMessage() {
     type: 'state',
     roundSec: game.roundSec,
     timer: game.timer ? { timerId: game.timer.timerId, durationMs: game.roundSec * 1000, remainingMs: Math.max(0, game.timer.endsAt - Date.now()) } : null,
-    stage: currentCfg().id,
     heats: game.heats,
     heat: game.heat,
     lists: LISTS.map((cfg) => {
@@ -393,7 +425,8 @@ function stateMessage() {
       let spin = null;
       if (entry.spin) {
         const { index, offset, turns, spinId, endsAt } = entry.spin;
-        // Send time remaining, not endsAt: phone clocks differ.
+        // Send time until this wheel lands, not endsAt: phone clocks differ. Can exceed
+        // durationMs when the wheel has not started yet.
         spin = { index, offset, turns, spinId, durationMs: SPIN_DURATION_MS, remainingMs: Math.max(0, endsAt - Date.now()) };
       }
       return { list: cfg.id, items: entry.items, spin };
@@ -515,19 +548,9 @@ function joinRoom() {
         game.lists = lists;
         game.heats = heats;
         game.heat = msg.heat;
-        showGame(0);
-      } else if (msg.type === 'stage') {
-        const idx = LISTS.findIndex((c) => c.id === msg.list);
-        if (idx < 0 || !game.started) return;
-        game.lists[msg.list].spin = null;
-        showGame(idx);
+        showGame();
       } else if (msg.type === 'spin') {
-        const cfg = listById(msg.list);
-        if (!cfg || !wheel || !game.started || cfg !== currentCfg()) return;
-        const entry = game.lists[cfg.id];
-        if (!isValidSpin(msg, entry.items.length)) return;
-        entry.spin = msg;
-        runSpin(msg, msg.durationMs);
+        onSpinMessage(msg);
       } else if (msg.type === 'heats') {
         const heats = parseHeats(msg.heats, msg.heat);
         if (!heats || !game.started) return;
@@ -559,20 +582,27 @@ function joinRoom() {
 // Player: catch up with a game already in progress (join or reconnect).
 function applyState(msg) {
   const lists = parseLists(msg.lists, true);
-  const stage = LISTS.findIndex((c) => c.id === msg.stage);
   const heats = parseHeats(msg.heats, msg.heat);
-  if (!lists || stage < 0 || !heats) return;
+  if (!lists || !heats) return;
+  // Build the steps before showGame(): showGame() -> resetWheels() clears entry.spin.
+  // All lists carry a spin, or none do (nothing spun yet).
+  const steps = LISTS.map((cfg) => {
+    const spin = lists[cfg.id].spin;
+    if (!spin) return null;
+    const remaining = Number.isFinite(spin.remainingMs) ? spin.remainingMs : 0;
+    return { cfg, spin, delay: remaining - spin.durationMs, remaining };
+  });
+  const stepsValid = !steps.some((st) => !st) && steps.every((st) => st.spin.spinId === steps[0].spin.spinId);
   game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
   game.started = true;
   game.lists = lists;
   game.heats = heats;
   game.heat = msg.heat;
-  showGame(stage);
+  showGame();
   applyTimerState(msg.timer);
-  const spin = lists[currentCfg().id].spin;
-  if (!spin) return;
-  const remaining = Number.isFinite(spin.remainingMs) ? spin.remainingMs : 0;
-  runSpin(spin, remaining > 0 ? Math.max(remaining, 300) : 0);
+  if (!stepsValid) return;
+  for (const st of steps) game.lists[st.cfg.id].spin = st.spin;
+  runSequence(steps[0].spin.spinId, steps);
 }
 
 function startGame() {
@@ -592,7 +622,7 @@ function startGame() {
   game.roundSec = lobbyRoundSec;
   game.timerCount = 0;
   sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
-  showGame(0);
+  showGame();
 }
 
 // ---------- round time (lobby) ----------
@@ -644,9 +674,9 @@ function formatClock(ms) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-// Host only: show Start timer once the last wheel has landed and the timer is not yet running.
+// Host only: show Start timer once every wheel has landed and the timer is not yet running.
 function updateTimerButton() {
-  const show = isHost && game.started && isFinalStage() && landed && !spinning && !game.timer;
+  const show = isHost && game.started && landed && !spinning && !game.timer;
   $('btn-timer').classList.toggle('hidden', !show);
 }
 
@@ -683,7 +713,7 @@ function beginCountdown(timerId, durationMs) {
 }
 
 function startTimer() {
-  if (!isHost || !game.started || !isFinalStage() || !landed || spinning || game.timer) return;
+  if (!isHost || !game.started || !landed || spinning || game.timer) return;
   const durationMs = game.roundSec * 1000;
   const timerId = ++game.timerCount;
   sendToGuests({ type: 'timer', timerId, durationMs });
@@ -697,14 +727,14 @@ function isValidTimer(t) {
 
 // Player: the host started the timer.
 function onTimerMessage(msg) {
-  if (!game.started || !isFinalStage() || !isValidTimer(msg)) return;
+  if (!game.started || !isValidTimer(msg)) return;
   if (game.timer && game.timer.timerId === msg.timerId) return;
   beginCountdown(msg.timerId, msg.durationMs);
 }
 
 // Player: late join or reconnect; remainingMs is the time left per the host.
 function applyTimerState(t) {
-  if (!isFinalStage() || !isValidTimer(t) || !Number.isFinite(t.remainingMs)) return;
+  if (!isValidTimer(t) || !Number.isFinite(t.remainingMs)) return;
   beginCountdown(t.timerId, Math.min(Math.max(0, t.remainingMs), t.durationMs));
 }
 
@@ -861,7 +891,6 @@ $('name-input').addEventListener('keydown', (e) => {
 });
 $('btn-start').addEventListener('click', startGame);
 $('btn-spin').addEventListener('click', spinWheel);
-$('btn-next').addEventListener('click', nextWheel);
 $('btn-timer').addEventListener('click', startTimer);
 
 (function applyInviteFromUrl() {

@@ -24,11 +24,11 @@
 - [x] Invite link: lobby shows a copyable/shareable `?room=CODE` link; opening it pre-fills the code (code complete and reviewed; browser test pending, see below)
 - [x] Competitor and judge roles: shuffled heats at Start (three-way last heat when odd), role line on every phone, reconnect keeps your role (code complete and reviewed; browser test pending, see below)
 - [x] Round timer: host picks the round time in the lobby (2–10 min, default 5, remembered); after the theme wheel lands the host taps Start timer and a synced countdown shows on every phone (code complete and reviewed; browser test pending, see below)
+- [x] Both wheels at once: spirit and theme wheels side by side on one game screen; the host's Spin spins the spirit wheel, then the theme wheel spins automatically; summary card and Start timer after the theme lands; the "Next: theme wheel" step is gone (code complete and reviewed; browser test pending, see below)
 
 ## Next
 - [ ] Voting: after the timer, each judge gets a card per drink in the current heat (not their own) with Taste / Theme / Presentation rated 1–5 and Submit; competitors can't score (except in 2- or 3-player games, where everyone scores the other drinks); host sees "N of M judges in" and reveals the scores (% plus category averages) and the heat winner
 - [ ] Heats and final: play each heat in turn (fresh spin, timer, scoring); track heat winners and their score %; the top two by % play a final with a fresh spin; announce the champion
-- [ ] Both wheels at once: the game screen shows the spirit and theme wheels together (side by side, so the screen still fits a ~375×667 portrait phone without scrolling) instead of the "Next: theme wheel" step. The host's single Spin button spins the spirit wheel, and when it lands the theme wheel spins automatically; every phone sees the same sequence. The summary card and the host's Start timer appear after the theme wheel lands. Spin again re-spins both, in the same order. Spin is disabled until the theme has landed. Late joiners and reconnecting phones see both wheels in their current state, including mid-sequence. The "Next: theme wheel" button goes away.
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
@@ -91,3 +91,12 @@
   9. At zero every phone shows "Time's up!" (red) and vibrates where supported (not on iPhone).
   10. On a ~375×667 portrait phone the host's game screen (title, role line, wheel, Spin, Start timer or countdown, summary card) fits without scrolling. This is the most likely problem: if it scrolls, note what is below the fold.
   11. Regression: role lines, spins, Next, invite link copy/share, and late join mid-spin still work.
+- [ ] Both wheels at once: host + 2 phones via GitHub Pages (never run in a browser yet). Supersedes the "Next: theme wheel" steps in the theme wheel, roles and round timer checks above (theme wheel steps 5–7, roles step 10, round timer step 4).
+  1. Host creates a room, phone A joins, Start: both phones show "Spin the wheels", the Spirits and Themes wheels side by side, both unspun, no Next button; only the host has Spin.
+  2. Host taps Spin: on both phones the spirit wheel spins ~4s, then the theme wheel spins ~4s; both land on the same slices. The summary card (Spirit + Theme, full names) appears only after the theme lands.
+  3. Spin stays disabled from the tap until the theme lands. Start timer appears on the host only after the theme lands.
+  4. Spin again after landing: the summary hides, both wheels re-spin in the same order, new results show on both phones.
+  5. Phone B joins before any spin: both wheels unspun. Then joins during the spirit spin, and again (reload) during the theme spin: the spirit wheel is mid-spin or landed and the theme wheel waits or spins, ending in sync with the host; the summary then appears.
+  6. Phone B joins (or reloads and rejoins) after landing: both wheels show their results and the summary card shows straight away.
+  7. Tap Start timer: countdown on every phone, Spin disabled, Start timer hidden. Reload a phone mid-countdown: it rejoins with both wheels landed, the summary and the right remaining time.
+  8. On a ~375×667 portrait phone, with the spirit "Sugarcane (white rum, dark rum, or cachaça)", the host's screen (title, role line, both wheels, Spin, Start timer or countdown, summary card) fits without scrolling. Slice labels on the smaller wheels are still readable.
