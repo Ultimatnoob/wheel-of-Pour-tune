@@ -201,3 +201,28 @@ button.small { font-size: 0.95rem; padding: 10px; }
   color: #f2b441;
   overflow-wrap: anywhere;
 }
+
+/* ---------- round time + timer ---------- */
+
+.round-row { flex-direction: row; align-items: center; justify-content: space-between; margin: 8px 0 0; }
+.round-row select {
+  font-size: 1rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #4a3d55;
+  background: #2a1f33;
+  color: #f5efe6;
+}
+.round-view { text-align: center; color: #cbbfd1; font-size: 0.9rem; margin: 8px 0 0; }
+.round-view.hidden { display: none; }
+
+.timer { text-align: center; margin-top: 4px; }
+.timer-display {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #f5efe6;
+}
+.timer.done .timer-display { color: #ff8a7a; font-size: 2.2rem; }
