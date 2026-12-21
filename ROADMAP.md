@@ -28,6 +28,7 @@
 ## Next
 - [ ] Voting: after the timer, each judge gets a card per drink in the current heat (not their own) with Taste / Theme / Presentation rated 1–5 and Submit; competitors can't score (except in 2- or 3-player games, where everyone scores the other drinks); host sees "N of M judges in" and reveals the scores (% plus category averages) and the heat winner
 - [ ] Heats and final: play each heat in turn (fresh spin, timer, scoring); track heat winners and their score %; the top two by % play a final with a fresh spin; announce the champion
+- [ ] Both wheels at once: the game screen shows the spirit and theme wheels together (side by side, so the screen still fits a ~375×667 portrait phone without scrolling) instead of the "Next: theme wheel" step. The host's single Spin button spins the spirit wheel, and when it lands the theme wheel spins automatically; every phone sees the same sequence. The summary card and the host's Start timer appear after the theme wheel lands. Spin again re-spins both, in the same order. Spin is disabled until the theme has landed. Late joiners and reconnecting phones see both wheels in their current state, including mid-sequence. The "Next: theme wheel" button goes away.
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
