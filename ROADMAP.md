@@ -42,6 +42,23 @@
   - Remove the "Reset to defaults" button: picking a preset is the reset.
   - The choice is remembered on the host's phone.
 - [ ] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so picking Home bar or Full bar and then Custom again restores them (until then, picking a preset replaces the edited lists).
+- [ ] Judge only: in the lobby every phone (host included) has a "Judge Only" button to sit out the mixing and judge every heat
+  - First tap: the button turns into a confirm button and a mocking line shows under it, picked at random from the list below, with its paired confirm label, plus a "Fine, I'll mix" back-out button. No tap within about 5 s reverts it. On-page only, no browser dialog.
+  - Second tap confirms: the player is in no heat and judges every heat (like a late joiner).
+  - Tapping again switches back to competing straight away, with no mocking.
+  - Judge-only players show a small tag in the player list on every phone (e.g. "Sam · judging").
+  - The choice locks when the host taps Start. Start needs at least 2 competitors, not 2 players; otherwise the line under Start reads "Need at least 2 people mixing".
+  - Mocking lines → confirm labels:
+    1. "Ah, a critic. Everyone's a critic." → Yes, I'm a critic
+    2. "All the drinking, none of the washing up. Bold." → Hand me a scorecard
+    3. "Can't mix, won't mix?" → Won't mix
+    4. "Couldn't stand the heat? Get out of the bar." → Getting out
+    5. "Tasting is a job too. Technically." → It's a job
+    6. "Scared of a cocktail shaker?" → Terrified
+    7. "You do know you'll be judged for this." → Judge me, then
+    8. "The bar will remember this." → Let it remember
+    9. "All palate, no talent. Got it." → Guilty
+    10. "Somebody's got to hold the scorecard, I suppose." → I'll hold it
 
 ## Browser run 2026-12-20 (desktop Chrome tabs, not phones)
 - Lobby (desktop Chrome, several tabs as host + players, not phones): create room, join by invite link and by code; player lists update on all tabs.
