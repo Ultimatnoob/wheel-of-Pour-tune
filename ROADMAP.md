@@ -32,13 +32,15 @@
 - [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] List presets: one per-game "Wheels" selector in the host's lobby with three options, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once; players see the chosen preset read-only
-  - Home bar (default for new hosts): today's beginner defaults (Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice)).
-  - Full bar: an 8-item bartender list for each wheel, to be redone before this story starts. Starting point is the old defaults: Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card; Themes = Tiki, Brunch, Dessert, Holiday, Sour, Spirit-forward, Low-ABV, Color challenge.
-  - Custom: the host's own lists, saved separately from the presets so switching to a preset and back to Custom restores them. Editing any entry of either list while on Home bar or Full bar switches the selector to Custom (starting from the lists as they were).
-  - Returning hosts with lists saved before this change start on Custom with those lists, so nothing is lost.
+- [ ] Full bar lists: agree an 8-item bartender list for each wheel before the selector story starts (a list decision with the user, then the lists added as data). Starting point is the old defaults: Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card; Themes = Tiki, Brunch, Dessert, Holiday, Sour, Spirit-forward, Low-ABV, Color challenge.
+- [ ] Wheels selector: one per-game "Wheels" choice in the host's lobby, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once
+  - Home bar (default for new hosts): today's beginner defaults. Full bar: the lists from "Full bar lists".
+  - Picking Home bar or Full bar loads both lists on the host and every phone; players see the chosen option read-only.
+  - Editing any entry of either list while on Home bar or Full bar switches the choice to Custom, starting from the lists as they were.
+  - Returning hosts whose saved lists match neither preset start on Custom with those lists, so nothing is lost.
   - Remove the "Reset to defaults" button: picking a preset is the reset.
-  - The selector choice is remembered on the host's phone.
+  - The choice is remembered on the host's phone.
+- [ ] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so picking Home bar or Full bar and then Custom again restores them (until then, picking a preset replaces the edited lists).
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
