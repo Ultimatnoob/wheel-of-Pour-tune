@@ -6,8 +6,11 @@
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
 - Heat pairings are shuffled by the host's phone at Start.
 - Odd player count: the last heat is a three-way, so nobody sits out.
-- After all heats, the two heat winners with the highest vote share (not raw votes, since judge counts can differ) play a final with a fresh spin.
+- After all heats, the two heat winners with the highest score % play a final with a fresh spin (a % is an average, so heats with different judge counts compare fairly).
 - 2 or 3 players: allowed. Everyone votes on the other drinks (never their own), and ties are allowed. 4+ players: competitors can't vote.
+- Scoring: each judge scores every drink in the heat (except their own) 1–5 on three fixed categories: Taste (counts double), Theme (how well it answers the spirit + theme spin) and Presentation (glass, garnish, colour). A drink's score is its weighted average across its judges as a % of the maximum (20 points), e.g. Taste 4, Theme 3, Presentation 5 = (8+3+5)/20 = 80%.
+- Heat winner: highest %. Tiebreak: higher Taste average; if still tied, it's a tie.
+- Scores stay hidden until the host reveals. Judges can change their scores until then. The host sees how many judges have submitted and can reveal at any time. The reveal shows each drink's % and its per-category averages.
 - Start needs at least 2 players.
 - Round time: host picks it in the lobby, default 5 minutes. Once both wheels have landed, the host taps a Start timer button (so competitors can get in place first), and the countdown runs on every phone.
 
@@ -23,8 +26,8 @@
 - [x] Round timer: host picks the round time in the lobby (2–10 min, default 5, remembered); after the theme wheel lands the host taps Start timer and a synced countdown shows on every phone (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Voting: judges pick a winner on their phone; competitors can't vote (except in 2- or 3-player games, where everyone votes on the other drinks); host reveals the result
-- [ ] Heats and final: track heat winners and vote share; top two by vote share play a final with a fresh spin; announce the champion
+- [ ] Voting: after the timer, each judge gets a card per drink in the current heat (not their own) with Taste / Theme / Presentation rated 1–5 and Submit; competitors can't score (except in 2- or 3-player games, where everyone scores the other drinks); host sees "N of M judges in" and reveals the scores (% plus category averages) and the heat winner
+- [ ] Heats and final: play each heat in turn (fresh spin, timer, scoring); track heat winners and their score %; the top two by % play a final with a fresh spin; announce the champion
 
 ## Not yet verified
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
