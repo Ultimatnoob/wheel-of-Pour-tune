@@ -1,7 +1,7 @@
 // Reusable list editor (host) and read-only list (players).
 //
 // A list is described by a config object:
-//   { id, title, noun, storageKey, defaults: [...] }
+//   { id, title, noun, storageKey, defaults: [...], fullBar: [...] }
 // Plain globals, no modules. Do not render user text with innerHTML.
 
 const LIST_MIN = 2;
