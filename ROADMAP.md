@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** browser and two-phone testing (see "Not yet verified")
+**Next up:** Full bar lists (see "Next")
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
