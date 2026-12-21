@@ -59,6 +59,8 @@ const MIN_PLAYERS = 2;
 const ROUND_MINUTES_OPTIONS = [2, 3, 4, 5, 6, 8, 10];
 const DEFAULT_ROUND_MINUTES = 5;
 const ROUND_STORAGE_KEY = 'wheel-of-pour-tune.roundMinutes';
+const WHEELS_STORAGE_KEY = 'wheel-of-pour-tune.wheels';
+const WHEELS_LABELS = { home: 'Home bar', full: 'Full bar', custom: 'Custom' };
 
 let peer = null;
 let isHost = false;
@@ -99,6 +101,7 @@ const game = {
 // game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
 // Lobby round time in seconds (host's choice, mirrored to players); copied to game.roundSec at Start.
 let lobbyRoundSec = DEFAULT_ROUND_MINUTES * 60;
+let lobbyWheels = 'home';
 
 // Everyone: the wheels (list id -> wheel) and the spin sequence currently shown.
 const wheels = new Map();
@@ -496,10 +499,12 @@ function createRoom() {
         editors.set(cfg.id, createListEditor(panels.get(cfg.id).body, cfg, {
           showTitle: false,
           onChange: (items, validation) => onListChange(cfg, items, validation),
+          onEdit: onListEdit,
         }));
       }
     }
     setupRoundTimeHost();
+    setupWheelsHost();
     showScreen('screen-lobby');
     broadcastLobby();
   });
@@ -518,7 +523,7 @@ function createRoom() {
           const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
           conn.send({ type: 'list', list: cfg.id, items });
         }
-        conn.send({ type: 'settings', roundSec: game.started ? game.roundSec : lobbyRoundSec });
+        conn.send(settingsMessage(game.started ? game.roundSec : lobbyRoundSec));
         if (game.started) conn.send(stateMessage(guests.get(conn.peer).name));
       } else if (msg.type === 'scores') {
         const g = guests.get(conn.peer);
@@ -616,6 +621,7 @@ function joinRoom() {
         }
       } else if (msg.type === 'settings') {
         if (isValidRoundSec(msg.roundSec)) showRoundTime(msg.roundSec);
+        if (isValidWheels(msg.wheels)) showWheels(msg.wheels);
       } else if (msg.type === 'timer') {
         onTimerMessage(msg);
       } else if (msg.type === 'start') {
@@ -789,7 +795,7 @@ function setupRoundTimeHost() {
       if (!ROUND_MINUTES_OPTIONS.includes(m)) return;
       try { localStorage.setItem(ROUND_STORAGE_KEY, String(m)); } catch (e) { /* ignore */ }
       lobbyRoundSec = m * 60;
-      sendToGuests({ type: 'settings', roundSec: lobbyRoundSec });
+      sendToGuests(settingsMessage());
     });
   }
   const m = loadRoundMinutes();
@@ -797,6 +803,68 @@ function setupRoundTimeHost() {
   lobbyRoundSec = m * 60;
   $('round-host').classList.remove('hidden');
   $('round-view').classList.add('hidden');
+}
+
+// ---------- wheels selector (Home bar / Full bar / Custom) ----------
+
+// Settings message for guests; roundSec defaults to the lobby choice, wheels is lobbyWheels.
+function settingsMessage(roundSec = lobbyRoundSec) { return { type: 'settings', roundSec, wheels: lobbyWheels }; }
+
+function isValidWheels(w) {
+  return typeof w === 'string' && Object.prototype.hasOwnProperty.call(WHEELS_LABELS, w);
+}
+
+// Players: read-only line.
+function showWheels(w) {
+  lobbyWheels = w;
+  $('wheels-view').textContent = `Wheels: ${WHEELS_LABELS[w]}`;
+}
+
+function sameItems(a, b) {
+  return a.length === b.length && a.every((s, i) => s === b[i]);
+}
+
+// Host: starting choice from the saved choice and the loaded lists.
+function initialWheels() {
+  let saved = null;
+  try { saved = localStorage.getItem(WHEELS_STORAGE_KEY); } catch (e) { /* storage unavailable */ }
+  if (saved === 'custom') return 'custom';
+  const matches = (key) => LISTS.every((cfg) => sameItems(editors.get(cfg.id).getItems(), cleanList(cfg[key])));
+  if (matches('defaults')) return 'home';
+  if (matches('fullBar')) return 'full';
+  return 'custom';
+}
+
+function setWheels(w, broadcast) {
+  lobbyWheels = w;
+  $('wheels-select').value = w;
+  try { localStorage.setItem(WHEELS_STORAGE_KEY, w); } catch (e) { /* ignore */ }
+  if (broadcast) sendToGuests(settingsMessage());
+}
+
+// Any user edit of either list while on a preset switches to Custom (the edit is kept).
+function onListEdit() {
+  if (lobbyWheels !== 'custom') setWheels('custom', true);
+}
+
+function setupWheelsHost() {
+  const select = $('wheels-select');
+  if (select.options.length === 0) {
+    for (const w of Object.keys(WHEELS_LABELS)) select.add(new Option(WHEELS_LABELS[w], w));
+    select.addEventListener('change', () => {
+      const w = select.value;
+      if (!isValidWheels(w)) return;
+      if (w !== 'custom') {
+        // Set the choice first so the list changes below do not look like edits.
+        setWheels(w, false);
+        for (const cfg of LISTS) editors.get(cfg.id).setItems(w === 'home' ? cfg.defaults : cfg.fullBar);
+      }
+      setWheels(w, true);
+    });
+  }
+  setWheels(initialWheels(), false);
+  $('wheels-host').classList.remove('hidden');
+  $('wheels-view').classList.add('hidden');
 }
 
 // ---------- round timer (game) ----------
@@ -1456,7 +1524,7 @@ function newGame() {
   resetGame();
   sendToGuests({ type: 'lobby-return' });
   for (const cfg of LISTS) sendToGuests({ type: 'list', list: cfg.id, items: lobby.get(cfg.id).items });
-  sendToGuests({ type: 'settings', roundSec: lobbyRoundSec });
+  sendToGuests(settingsMessage());
   showScreen('screen-lobby');
   broadcastLobby();
 }
