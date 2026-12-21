@@ -66,6 +66,8 @@ let peer = null;
 let isHost = false;
 let myName = '';
 let roomCode = '';
+// Set when the page was opened with ?room=CODE (invite link): this phone can only join that room.
+let inviteCode = null;
 
 // Host only: peerId -> { conn, name }
 const guests = new Map();
@@ -578,6 +580,7 @@ function stateMessage(forName) {
 }
 
 function createRoom() {
+  if (inviteCode) return;
   myName = cleanName($('name-input').value);
   if (!myName) return setStatus('home-status', 'Enter your name first.', true);
 
@@ -1740,7 +1743,7 @@ function shareInvite() {
     });
 }
 
-// Read ?room=CODE from the page URL and prepare the home screen for joining.
+// Parses and validates ?room=CODE from the URL. Returns the code, or null if absent or invalid.
 function roomFromUrl() {
   const raw = new URLSearchParams(location.search).get('room');
   if (!raw) return null;
@@ -1750,12 +1753,25 @@ function roomFromUrl() {
   return code;
 }
 
+// Home screen for an invite (code set) or the normal home screen (code null).
+function setInviteView(code) {
+  inviteCode = code;
+  $('home-create').classList.toggle('hidden', !!code);
+  $('btn-join').classList.toggle('secondary', !code);
+  $('btn-join').textContent = code ? `Join room ${code}` : 'Join room';
+  $('btn-own-room').classList.toggle('hidden', code === null);
+}
+
 // ---------- wiring ----------
 
 $('btn-copy').addEventListener('click', copyInvite);
 $('btn-share').addEventListener('click', shareInvite);
 $('btn-create').addEventListener('click', createRoom);
 $('btn-join').addEventListener('click', joinRoom);
+$('btn-own-room').addEventListener('click', () => {
+  setInviteView(null);
+  setStatus('home-status', '');
+});
 $('name-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !$('btn-join').disabled && $('code-input').value.trim()) joinRoom();
 });
@@ -1774,6 +1790,7 @@ $('btn-newgame').addEventListener('click', newGame);
   const code = roomFromUrl();
   if (!code) return;
   $('code-input').value = code;
+  setInviteView(code);
   setStatus('home-status', `Joining room ${code}: enter your name.`);
   $('name-input').focus();
 })();

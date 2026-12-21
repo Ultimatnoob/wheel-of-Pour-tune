@@ -35,6 +35,7 @@
 - [x] Wheels selector: the host's lobby has a Wheels choice (Home bar / Full bar / Custom) that sets both lists at once on every phone; players see "Wheels: …" read-only; editing an entry on a preset switches to Custom keeping the edit; hosts whose saved lists match neither preset start on Custom; Reset to defaults is gone; the choice is remembered on the host (code complete and reviewed; browser test pending, see below)
 - [x] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so Home bar or Full bar, then Custom, brings them back on every phone (also after a reload); editing on a preset starts a new Custom from that preset, replacing the old one; an emptied list never overwrites the saved Custom list (code complete and reviewed; browser test pending, see below)
 - [x] Judge only: every phone in the lobby (host included) has a Judge Only button; the first tap shows a random mocking line with its confirm label and a "Fine, I'll mix" back-out (reverts after ~5 s); confirming puts the player in no heat so they judge every heat; "Mix after all" switches back with no mocking; judge-only players show a "judging" tag on every phone; the choice locks at Start and is kept across New game; Start needs at least 2 people mixing (code complete and reviewed; browser test pending, see below)
+- [x] Invite link shows Join only: when `?room=` holds a valid code the home screen hides Create room and the "or" divider, makes "Join room CODE" the main button, and shows a small "Start my own room instead" button that restores the normal home screen; createRoom() refuses while the invite view is active. Fixes guests tapping Create room and ending up hosting their own room (`node --check app.js` passes; reviewer ran: no bugs, view toggle folded into one helper; browser test pending, see below)
 
 ## Next
 - Nothing planned. Next: run the "Not yet verified" checks on real phones.
@@ -179,3 +180,7 @@ Desktop-tab results are in the section above; still needed on real phones: every
   9. A judge-only phone reloads mid-game and rejoins with the same name: lands as a judge. After Crown, New game: the tags and buttons match what they were (a phone that rejoined mid-game shows Judge Only again).
   10. Two phones with the same name, one judge-only: each phone's button matches its own tag.
   11. On a ~375×667 portrait phone the armed state (confirm button, mocking line, back-out) fits without pushing Start off screen badly.
+- [ ] Invite link shows Join only: two phones via GitHub Pages (never run in a browser yet)
+  1. Phone A creates a room and copies the link. Phone B opens the link: only "Join room CODE" shows (no Create room or divider), and the code is prefilled.
+  2. Phone B enters a name and taps Join (and separately, presses Enter): B appears in A's player list, the same room code shows on both phones, and B sees no settings editors or Start button.
+  3. On the invite screen, tap "Start my own room instead": Create room and the divider return, Join goes back to grey "Join room", and Create room works.
