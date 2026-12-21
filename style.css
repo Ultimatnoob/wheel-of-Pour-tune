@@ -164,7 +164,11 @@ button.small { font-size: 0.95rem; padding: 10px; }
 
 /* ---------- wheel ---------- */
 
-#screen-game h2 { margin: 4px 0 10px; }
+#screen-game h2 { margin: 4px 0 4px; }
+
+.role-line { text-align: center; margin: 0 0 8px; font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
+.role-line.mixing { color: #f2b441; }
+.role-line.judging { color: #9fb4ea; }
 
 .wheel-box {
   position: relative;

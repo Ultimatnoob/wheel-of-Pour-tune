@@ -1,13 +1,14 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Competitor and judge roles
+**Next up:** Round timer
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
 - Heat pairings are shuffled by the host's phone at Start.
 - Odd player count: the last heat is a three-way, so nobody sits out.
 - After all heats, the two heat winners with the highest vote share (not raw votes, since judge counts can differ) play a final with a fresh spin.
-- 2 players: allowed. The two vote on each other's drinks, and ties are allowed. 3+ players: competitors can't vote.
+- 2 or 3 players: allowed. Everyone votes on the other drinks (never their own), and ties are allowed. 4+ players: competitors can't vote.
+- Start needs at least 2 players.
 - Round time: host picks it in the lobby, default 5 minutes. Once both wheels have landed, the host taps a Start timer button (so competitors can get in place first), and the countdown runs on every phone.
 
 ## Done
@@ -18,11 +19,11 @@
 - [x] Spirit wheel with host-editable spirit list (code complete and reviewed; browser test pending, see below)
 - [x] Theme wheel with host-editable theme list (code complete and reviewed; browser test pending, see below)
 - [x] Invite link: lobby shows a copyable/shareable `?room=CODE` link; opening it pre-fills the code (code complete and reviewed; browser test pending, see below)
+- [x] Competitor and judge roles: shuffled heats at Start (three-way last heat when odd), role line on every phone, reconnect keeps your role (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Competitor and judge roles: host builds shuffled heat pairings at Start (three-way last heat when odd); each phone shows "You're mixing" or "You're judging" for the current heat
 - [ ] Round timer: host-selectable round time in the lobby (default 5 minutes); after both wheels have landed the host taps Start timer, and the countdown shows on all phones
-- [ ] Voting: judges pick a winner on their phone; competitors can't vote (except in a 2-player game, where both vote); host reveals the result
+- [ ] Voting: judges pick a winner on their phone; competitors can't vote (except in 2- or 3-player games, where everyone votes on the other drinks); host reveals the result
 - [ ] Heats and final: track heat winners and vote share; top two by vote share play a final with a fresh spin; announce the champion
 
 ## Not yet verified
@@ -63,3 +64,14 @@
   9. `?room=ABC`, `?room=ABCDEFG`, `?room=ABCDO0`, `?room=`: no pre-fill, no status, no focus; Enter in the name field with an empty code box does nothing.
   10. `?room=abc234` is accepted and shows `ABC234`.
   11. Link to a room that doesn't exist: after joining, "No room with that code." and the home screen stays.
+- [ ] Competitor and judge roles: host + 2–4 phones via GitHub Pages (never run in a browser yet)
+  1. Host alone: Start disabled, "Need at least 2 players to start". One phone joins: Start enables and the message clears. That phone leaves: Start disables again.
+  2. 2 players, Start: both show "Heat 1 of 1 · You're mixing vs <other>" in gold.
+  3. 3 players, Start: all three show "Heat 1 of 1 · You're mixing vs X and Y".
+  4. 4 players, Start: two phones show "Heat 1 of 2 · You're mixing vs <partner>"; the other two show "Heat 1 of 2 · You're judging: A vs B" in blue, naming the mixing pair.
+  5. 5 players, Start: heats are one pair and one three-way (check the heat 1 line on every phone). Start several new rooms: pairings vary.
+  6. Late joiner after Start with a new name: lands on the current wheel as "You're judging: ..." and is in no heat.
+  7. Reload a mixing phone and a judging phone mid-game and rejoin with the same name, straight away (before the old connection times out): each keeps its role, the host's player list shows each once, and the other phones' role lines and wheels don't reset.
+  8. After Start, phones join and leave: the host's line under Start does not change.
+  9. On a ~375×667 portrait phone, with a three-way line and 20-character names, the role line wraps cleanly and the wheel, Spin and summary card still fit without scrolling.
+  10. Regression: spins stay in sync, Next moves everyone to the theme wheel with the role line intact, summary card shows, invite link and code join still work.

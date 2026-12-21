@@ -40,6 +40,7 @@ const THEME_LIST = {
 };
 const LISTS = [SPIRIT_LIST, THEME_LIST];
 const SPIN_DURATION_MS = 4000;
+const MIN_PLAYERS = 2;
 
 // Round timer: host picks the length in the lobby; it is frozen at Start.
 const ROUND_MINUTES_OPTIONS = [2, 3, 4, 5, 6, 8, 10];
@@ -66,7 +67,8 @@ const lobby = new Map(); // id -> { items, validation }
 // for late joiners. game.lists[id] = { items, spin } with
 // spin = { index, offset, turns, spinId, endsAt } (endsAt is host clock, ms).
 // game.stage indexes LISTS. spinCount is host only.
-const game = { started: false, stage: 0, lists: {}, spinCount: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
+// game.heats = [[{ id, name }, ...], ...] (peer ids); game.heat = current heat index.
+const game = { started: false, stage: 0, lists: {}, spinCount: 0, heats: [], heat: 0, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0 };
 // game.timer = { timerId, endsAt } with endsAt on THIS phone's clock; null until the host starts it.
 // Lobby round time in seconds (host's choice, mirrored to players); copied to game.roundSec at Start.
 let lobbyRoundSec = DEFAULT_ROUND_MINUTES * 60;
@@ -137,6 +139,7 @@ function currentPlayerList() {
 function broadcastLobby() {
   const players = currentPlayerList();
   renderPlayers(players);
+  updateStartState();
   sendToGuests({ type: 'lobby', players });
 }
 
@@ -278,6 +281,7 @@ function showGame(stage) {
   game.stage = stage;
   const cfg = currentCfg();
   $('game-title').textContent = cfg.wheelTitle;
+  renderRole();
   wheel.setItems(game.lists[cfg.id].items);
   currentSpinId = null;
   spinning = false;
@@ -327,9 +331,13 @@ function onListChange(cfg, items, validation) {
 
 // Start needs every list valid; say which ones are not.
 function updateStartState() {
+  if (game.started) return;
   const bad = LISTS.filter((c) => lobby.has(c.id) && !lobby.get(c.id).validation.ok);
-  $('btn-start').disabled = bad.length > 0 || lobby.size < LISTS.length;
-  setStatus('start-msg', bad.map((c) => `${c.title}: ${lobby.get(c.id).validation.error}`).join(' \u00b7 '), true);
+  const notes = [];
+  if (guests.size + 1 < MIN_PLAYERS) notes.push(`Need at least ${MIN_PLAYERS} players to start`);
+  for (const c of bad) notes.push(`${c.title}: ${lobby.get(c.id).validation.error}`);
+  $('btn-start').disabled = notes.length > 0 || lobby.size < LISTS.length;
+  setStatus('start-msg', notes.join(' \u00b7 '), true);
 }
 
 function sendToGuests(msg) {
@@ -378,6 +386,8 @@ function stateMessage() {
     roundSec: game.roundSec,
     timer: game.timer ? { timerId: game.timer.timerId, durationMs: game.roundSec * 1000, remainingMs: Math.max(0, game.timer.endsAt - Date.now()) } : null,
     stage: currentCfg().id,
+    heats: game.heats,
+    heat: game.heat,
     lists: LISTS.map((cfg) => {
       const entry = game.lists[cfg.id];
       let spin = null;
@@ -426,6 +436,9 @@ function createRoom() {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'join' && typeof msg.name === 'string') {
         guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest' });
+        if (game.started && rebindHeatEntry(conn.peer, guests.get(conn.peer).name)) {
+          sendToGuests({ type: 'heats', heats: game.heats, heat: game.heat });
+        }
         broadcastLobby();
         for (const cfg of LISTS) {
           const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
@@ -495,9 +508,13 @@ function joinRoom() {
       } else if (msg.type === 'start') {
         const lists = parseLists(msg.lists, false);
         if (!lists) return;
+        const heats = parseHeats(msg.heats, msg.heat);
+        if (!heats) return;
         game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
         game.started = true;
         game.lists = lists;
+        game.heats = heats;
+        game.heat = msg.heat;
         showGame(0);
       } else if (msg.type === 'stage') {
         const idx = LISTS.findIndex((c) => c.id === msg.list);
@@ -511,6 +528,12 @@ function joinRoom() {
         if (!isValidSpin(msg, entry.items.length)) return;
         entry.spin = msg;
         runSpin(msg, msg.durationMs);
+      } else if (msg.type === 'heats') {
+        const heats = parseHeats(msg.heats, msg.heat);
+        if (!heats || !game.started) return;
+        game.heats = heats;
+        game.heat = msg.heat;
+        renderRole();
       } else if (msg.type === 'state') {
         applyState(msg);
       }
@@ -537,10 +560,13 @@ function joinRoom() {
 function applyState(msg) {
   const lists = parseLists(msg.lists, true);
   const stage = LISTS.findIndex((c) => c.id === msg.stage);
-  if (!lists || stage < 0) return;
+  const heats = parseHeats(msg.heats, msg.heat);
+  if (!lists || stage < 0 || !heats) return;
   game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
   game.started = true;
   game.lists = lists;
+  game.heats = heats;
+  game.heat = msg.heat;
   showGame(stage);
   applyTimerState(msg.timer);
   const spin = lists[currentCfg().id].spin;
@@ -550,7 +576,7 @@ function applyState(msg) {
 }
 
 function startGame() {
-  if (!isHost || editors.size < LISTS.length) return;
+  if (!isHost || editors.size < LISTS.length || guests.size + 1 < MIN_PLAYERS) return;
   const lists = {};
   for (const cfg of LISTS) {
     const items = editors.get(cfg.id).getItems();
@@ -561,9 +587,11 @@ function startGame() {
   game.started = true;
   game.lists = lists;
   game.spinCount = 0;
+  game.heats = buildHeats([{ id: peer.id, name: myName }, ...[...guests].map(([id, g]) => ({ id, name: g.name }))]);
+  game.heat = 0;
   game.roundSec = lobbyRoundSec;
   game.timerCount = 0;
-  sendToGuests({ type: 'start', roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
+  sendToGuests({ type: 'start', heats: game.heats, heat: game.heat, roundSec: game.roundSec, lists: LISTS.map((cfg) => ({ list: cfg.id, items: lists[cfg.id].items })) });
   showGame(0);
 }
 
@@ -678,6 +706,86 @@ function onTimerMessage(msg) {
 function applyTimerState(t) {
   if (!isFinalStage() || !isValidTimer(t) || !Number.isFinite(t.remainingMs)) return;
   beginCountdown(t.timerId, Math.min(Math.max(0, t.remainingMs), t.durationMs));
+}
+
+// ---------- heats and roles ----------
+
+// Fisher-Yates shuffle (unbiased, via randomInt) then split into heats of 2;
+// an odd count makes the LAST heat a three-way.
+function buildHeats(players) {
+  const a = players.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  const heats = [];
+  let i = 0;
+  while (i < a.length) {
+    const size = a.length - i === 3 ? 3 : 2;
+    heats.push(a.slice(i, i + size));
+    i += size;
+  }
+  return heats;
+}
+
+// Validate heats and the current heat index from the host; returns a clean copy or null.
+function parseHeats(heats, heat) {
+  if (!Array.isArray(heats) || heats.length < 1 || heats.length > 50) return null;
+  if (!Number.isInteger(heat) || heat < 0 || heat >= heats.length) return null;
+  const out = [];
+  for (const h of heats) {
+    if (!Array.isArray(h) || h.length < 2 || h.length > 3) return null;
+    const entry = [];
+    for (const p of h) {
+      if (!p || typeof p.id !== 'string' || typeof p.name !== 'string' || !p.id || p.id.length > 100 || p.name.length > 40) return null;
+      entry.push({ id: p.id, name: p.name });
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+// Host: a guest (re)joined mid-game. If a heat entry has this name but its peer is
+// no longer connected, give that entry the new peer id so the phone keeps its role.
+// Returns true if an entry was rebound. Two players with the exact same name is an accepted edge case.
+function rebindHeatEntry(newId, name) {
+  if (game.heats.some((h) => h.some((p) => p.id === newId))) return false;
+  const connected = (id) => id === peer.id || (guests.has(id) && id !== newId && guests.get(id).conn.open);
+  const entries = game.heats.flat().filter((p) => p.name === name && p.id !== peer.id);
+  let entry = entries.find((p) => !connected(p.id));
+  if (!entry) {
+    // A reloaded phone's old connection can stay open for a while: treat it as stale.
+    entry = entries.find((p) => p.id !== newId && guests.has(p.id));
+    if (!entry) return false;
+    const stale = guests.get(entry.id);
+    guests.delete(entry.id);
+    stale.conn.close();
+    broadcastLobby();
+  }
+  entry.id = newId;
+  return true;
+}
+
+// Show this phone's role for the current heat under the title.
+function renderRole() {
+  const el = $('role-line');
+  const heat = game.heats[game.heat];
+  if (!heat) {
+    el.textContent = '';
+    el.classList.remove('mixing', 'judging');
+    return;
+  }
+  const myId = peer && peer.id;
+  const mixing = heat.some((p) => p.id === myId);
+  const prefix = `Heat ${game.heat + 1} of ${game.heats.length} \u00b7 `;
+  if (mixing) {
+    const others = heat.filter((p) => p.id !== myId).map((p) => p.name);
+    el.textContent = `${prefix}You're mixing vs ${others.join(' and ')}`;
+  } else {
+    el.textContent = `${prefix}You're judging: ${heat.map((p) => p.name).join(' vs ')}`;
+  }
+  el.classList.toggle('mixing', mixing);
+  el.classList.toggle('judging', !mixing);
 }
 
 // ---------- invite link ----------
