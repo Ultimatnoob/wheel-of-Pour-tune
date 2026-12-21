@@ -1,16 +1,18 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Voting
+**Next up:** browser and two-phone testing (see "Not yet verified")
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
 - Heat pairings are shuffled by the host's phone at Start.
 - Odd player count: the last heat is a three-way, so nobody sits out.
 - After all heats, the two heat winners with the highest score % play a final with a fresh spin (a % is an average, so heats with different judge counts compare fairly).
+- With only one heat (2–3 players), or only one heat winner overall, there is no final: the host crowns the champion straight away. Finalists tied on % are separated by Taste average, then the earlier heat; a tied heat sends all its tied winners into the running. A tie in the final makes co-champions.
 - 2 or 3 players: allowed. Everyone votes on the other drinks (never their own), and ties are allowed. 4+ players: competitors can't vote.
 - Scoring: each judge scores every drink in the heat (except their own) 1–5 on three fixed categories: Taste (counts double), Theme (how well it answers the spirit + theme spin) and Presentation (glass, garnish, colour). A drink's score is its weighted average across its judges as a % of the maximum (20 points), e.g. Taste 4, Theme 3, Presentation 5 = (8+3+5)/20 = 80%.
 - Heat winner: highest %. Tiebreak: higher Taste average; if still tied, it's a tie.
 - Scores stay hidden until the host reveals. Judges can change their scores until then. The host sees how many judges have submitted and can reveal at any time. The reveal shows each drink's % and its per-category averages.
+- Judging starts when the host taps Start judging after time's up (so competitors can bring their drinks over).
 - Start needs at least 2 players.
 - Round time: host picks it in the lobby, default 5 minutes. Once both wheels have landed, the host taps a Start timer button (so competitors can get in place first), and the countdown runs on every phone.
 
@@ -25,11 +27,11 @@
 - [x] Competitor and judge roles: shuffled heats at Start (three-way last heat when odd), role line on every phone, reconnect keeps your role (code complete and reviewed; browser test pending, see below)
 - [x] Round timer: host picks the round time in the lobby (2–10 min, default 5, remembered); after the theme wheel lands the host taps Start timer and a synced countdown shows on every phone (code complete and reviewed; browser test pending, see below)
 - [x] Both wheels at once: spirit and theme wheels side by side on one game screen; the host's Spin spins the spirit wheel, then the theme wheel spins automatically; summary card and Start timer after the theme lands; the "Next: theme wheel" step is gone (code complete and reviewed; browser test pending, see below)
+- [x] Voting: after time's up the host taps Start judging; each judge scores every drink in the heat except their own (Taste ×2, Theme, Presentation, 1–5) and can resubmit until the reveal; host sees "N of M judges in" and reveals any time; results show each drink's % and category averages and the heat winner or tie (code complete and reviewed; browser test pending, see below)
+- [x] Heats and final: host taps Next heat after each reveal (fresh spin, timer, judging); after the last heat the top two heat winners by % play a final; champion screen on every phone (co-champions on a tie) with the heat winners; New game returns everyone to the lobby (code complete and reviewed; browser test pending, see below)
 - [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Voting: after the timer, each judge gets a card per drink in the current heat (not their own) with Taste / Theme / Presentation rated 1–5 and Submit; competitors can't score (except in 2- or 3-player games, where everyone scores the other drinks); host sees "N of M judges in" and reveals the scores (% plus category averages) and the heat winner
-- [ ] Heats and final: play each heat in turn (fresh spin, timer, scoring); track heat winners and their score %; the top two by % play a final with a fresh spin; announce the champion
 - [ ] List presets: one per-game "Wheels" selector in the host's lobby with three options, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once; players see the chosen preset read-only
   - Home bar (default for new hosts): today's beginner defaults (Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice)).
   - Full bar: an 8-item bartender list for each wheel, to be redone before this story starts. Starting point is the old defaults: Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card; Themes = Tiki, Brunch, Dessert, Holiday, Sour, Spirit-forward, Low-ABV, Color challenge.
@@ -108,6 +110,26 @@
   6. Phone B joins (or reloads and rejoins) after landing: both wheels show their results and the summary card shows straight away.
   7. Tap Start timer: countdown on every phone, Spin disabled, Start timer hidden. Reload a phone mid-countdown: it rejoins with both wheels landed, the summary and the right remaining time.
   8. On a ~375×667 portrait phone, with the spirit "Sugarcane (white rum, dark rum, or cachaça)", the host's screen (title, role line, both wheels, Spin, Start timer or countdown, summary card) fits without scrolling. Slice labels on the smaller wheels are still readable.
+- [ ] Voting: host + 1 phone, then host + 3 phones, via GitHub Pages (never run in a browser yet)
+  1. 2 players: Start, spin, Start timer, wait for "Time's up!". Only the host sees Start judging. Tap it: both phones show "Judging" with one card for the other player's drink.
+  2. Submit stays disabled until all three rows (Taste ×2, Theme, Presentation) are picked. Tap Submit: "Sending…", then "Scores sent. You can change them until the host reveals." and the button reads "Update scores". The host shows "2 of 2 judges in" once both submit.
+  3. Change a score and tap Update scores; then the host taps Reveal scores: both phones show each drink's % (e.g. Taste 4, Theme 3, Presentation 5 = 80%), the averages to one decimal, the judge count and "Heat winner: <name>" highlighted. "Scores sent" is gone and scores can't be changed.
+  4. 4 players: the two competitors see "The judges are scoring your drinks."; each judge has two cards; the host's count reads "N of 2 judges in" and updates as each judge submits and if a judge leaves.
+  5. Host reveals with only 1 of 2 judges in: results use the submitted scores; a drink nobody scored shows "No scores" and can't win.
+  6. Equal scores from every judge on both drinks: headline reads "Tie: A and B".
+  7. A judge reloads mid-voting and rejoins with the same name: lands on Judging with their submitted scores pre-filled and "Scores sent" shown (empty cards if they hadn't submitted).
+  8. A new phone joins after the reveal: lands on the results with the headline.
+  9. At ~375px wide the 1–5 buttons fit on one row and are easy to tap; the screen scrolls if needed.
+- [ ] Heats and final: host + 1 phone, host + 3 phones, host + 4 phones via GitHub Pages (never run in a browser yet)
+  1. 2 players: play the heat through the reveal. The host's button below the results reads "Crown the champion"; the other phone shows "Waiting for the host…". Crown: both phones show the gold Champion screen with the name, the % and "Heat 1: <name> <%>".
+  2. 4 players: heat 1 reveal → host taps Next heat → every phone shows fresh unspun wheels and "Heat 2 of 2"; the previous heat's judges and competitors swap roles correctly. Heat 2 reveal → "Start the final".
+  3. Start the final: finalists see "Final · You're mixing vs X", everyone else "Final · You're judging: A vs B"; fresh spin, timer and judging work; the results headline reads "Final winner: …". Crown: the champion screen lists Heat 1, Heat 2 and Final.
+  4. 5 players: heat 2 is a three-way showing "Heat 2 of 2"; the final has two drinks and the three non-finalists judge.
+  5. Equal scores on both final drinks: "Tie: A and B", then "Co-champions: A and B".
+  6. Leave one heat unscored (reveal with no submissions): it contributes no winner; if only one heat winner remains the host goes straight to Crown the champion.
+  7. A finalist reloads mid-final and rejoins with the same name: still "Final · You're mixing…" and not offered their own drink to score.
+  8. A new phone joins after the champion is crowned: lands on the champion screen.
+  9. Host taps New game: every phone returns to the lobby (players read-only) with the lists and round time kept; a second game starts at heat 1 with no leftover votes, results or timer.
 - [ ] Beginner-friendly default wheels: host + 1 phone via GitHub Pages (never run in a browser yet). Supersedes the default counts and the 6–8 hint in the spirit wheel and theme wheel checks above (spirit steps 1, 4, 6, 8, 9; theme steps 1, 2).
   1. In a fresh browser (or after clearing site data), host creates a room: panels read "Spirits · 4 spirits" and "Themes · 4 themes"; neither list shows a hint; Start enables once a phone joins.
   2. Host opens Spirits: Vodka, Rum, Tequila, Whiskey. Opens Themes: Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice). Phone A sees the same lists read-only.

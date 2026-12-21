@@ -231,3 +231,26 @@ button.small { font-size: 0.95rem; padding: 10px; }
   color: #f5efe6;
 }
 .timer.done .timer-display { color: #ff8a7a; font-size: 2.2rem; }
+
+/* Voting */
+#screen-vote { overflow-y: auto; }
+.vote-card, .result-card { background: #2a1f33; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+.vote-card h3, .result-card h3 { margin: 0 0 8px; text-align: center; overflow-wrap: anywhere; }
+.score-label { margin: 8px 0 4px; font-weight: 600; font-size: 0.95rem; }
+.score-row { display: flex; gap: 6px; }
+button.score-btn { flex: 1; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.2rem; background: #3c4f7a; }
+button.score-btn.selected { background: #f2b441; color: #1b1330; }
+.vote-progress { text-align: center; font-weight: 600; margin: 8px 0; }
+.winner-line { text-align: center; font-size: 1.2rem; font-weight: 700; color: #f2b441; overflow-wrap: anywhere; }
+.result-card { text-align: center; }
+.result-card.winner { outline: 3px solid #f2b441; }
+.result-pct { margin: 0; font-size: 2.6rem; font-weight: 800; }
+.result-detail { margin: 4px 0 0; font-size: 0.9rem; color: #c9bfd6; }
+
+/* Champion */
+#screen-champion { overflow-y: auto; text-align: center; }
+.champion-title { font-size: 2.4rem; color: #f2b441; margin-bottom: 4px; }
+.champion-names { font-size: 1.6rem; font-weight: 700; margin: 8px 0; overflow-wrap: anywhere; }
+.champion-pct { font-size: 3rem; font-weight: 800; color: #f2b441; margin: 0 0 12px; }
+.champion-list { list-style: none; padding: 0; margin: 0 0 16px; color: #c9bfd6; }
+.champion-list li { margin: 4px 0; overflow-wrap: anywhere; }
