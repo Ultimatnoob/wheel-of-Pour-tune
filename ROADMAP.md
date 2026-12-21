@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Full bar lists (see "Next")
+**Next up:** Wheels selector (see "Next")
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -31,11 +31,11 @@
 - [x] Heats and final: host taps Next heat after each reveal (fresh spin, timer, judging); after the last heat the top two heat winners by % play a final; champion screen on every phone (co-champions on a tie) with the heat winners; New game returns everyone to the lobby (code complete and reviewed; browser test pending, see below)
 - [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
 - [x] Drop players who leave: the host removes a player when their tab closes or reloads (right away) or their connection fails (no goodbye), so the player list, Start and the "N of M judges in" count stay right; players see "Disconnected from the host." if the host vanishes; a page restored from the back/forward cache (iOS Safari) reloads so the player can rejoin (code complete and reviewed; tested in desktop Chrome tabs; phone test pending, see below)
+- [x] Full bar lists: the agreed Full bar Spirits and Themes lists are stored as data (`fullBar` on each list config in app.js), ready for the Wheels selector; no visible change yet (reviewed; nothing to test in a browser until the Wheels selector uses them)
 
 ## Next
-- [ ] Full bar lists: add the agreed lists as data (decided with the user 2026-12-20; the remaining work is adding them, not choosing them). Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card. Themes = Tiki (rum, falernum, tropical spice), Brunch (bubbles, juice, coffee), Dessert (coffee, chocolate, nut liqueurs), Holiday (spice, cream, cranberry), Sour (spirit, citrus, sugar), Spirit-forward (stirred, no juice), Low-ABV (light on the booze), Color challenge (one striking colour).
 - [ ] Wheels selector: one per-game "Wheels" choice in the host's lobby, Home bar / Full bar / Custom, setting both the Spirits and Themes lists at once
-  - Home bar (default for new hosts): today's beginner defaults. Full bar: the lists from "Full bar lists".
+  - Home bar (default for new hosts): today's beginner defaults. Full bar: the `fullBar` lists in app.js.
   - Picking Home bar or Full bar loads both lists on the host and every phone; players see the chosen option read-only.
   - Editing any entry of either list while on Home bar or Full bar switches the choice to Custom, starting from the lists as they were.
   - Returning hosts whose saved lists match neither preset start on Custom with those lists, so nothing is lost.

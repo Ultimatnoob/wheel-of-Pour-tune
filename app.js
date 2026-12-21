@@ -9,6 +9,7 @@ const CODE_LENGTH = 6;
 
 // A list wheel is described by a config. LISTS is the order of the wheels in a game:
 // the order in LISTS is the spin order. Nothing else in this file names a specific list.
+// In each config, `defaults` is the Home bar preset and `fullBar` the Full bar preset.
 const SPIRIT_LIST = {
   id: 'spirit',
   title: 'Spirits',
@@ -16,6 +17,16 @@ const SPIRIT_LIST = {
   summaryLabel: 'Spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
   defaults: ['Vodka', 'Rum', 'Tequila', 'Whiskey'],
+  fullBar: [
+    'Whiskey (bourbon or rye)',
+    'Gin',
+    'Vodka',
+    'Agave (tequila or mezcal)',
+    'Sugarcane (white rum, dark rum, or cachaça)',
+    'Brandy/Cognac',
+    'Amaro (Montenegro, Averna, Nonino, Cynar)',
+    'Wild card',
+  ],
 };
 const THEME_LIST = {
   id: 'theme',
@@ -28,6 +39,16 @@ const THEME_LIST = {
     'Tropical (pineapple, coconut, juice-forward)',
     'Dessert (coffee, chocolate, nut liqueurs)',
     'Cozy winter (cinnamon, apple, ginger, warm spice)',
+  ],
+  fullBar: [
+    'Tiki (rum, falernum, tropical spice)',
+    'Brunch (bubbles, juice, coffee)',
+    'Dessert (coffee, chocolate, nut liqueurs)',
+    'Holiday (spice, cream, cranberry)',
+    'Sour (spirit, citrus, sugar)',
+    'Spirit-forward (stirred, no juice)',
+    'Low-ABV (light on the booze)',
+    'Color challenge (one striking colour)',
   ],
 };
 const LISTS = [SPIRIT_LIST, THEME_LIST];
