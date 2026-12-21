@@ -30,6 +30,7 @@
 - [x] Voting: after time's up the host taps Start judging; each judge scores every drink in the heat except their own (Taste ×2, Theme, Presentation, 1–5) and can resubmit until the reveal; host sees "N of M judges in" and reveals any time; results show each drink's % and category averages and the heat winner or tie (code complete and reviewed; browser test pending, see below)
 - [x] Heats and final: host taps Next heat after each reveal (fresh spin, timer, judging); after the last heat the top two heat winners by % play a final; champion screen on every phone (co-champions on a tie) with the heat winners; New game returns everyone to the lobby (code complete and reviewed; browser test pending, see below)
 - [x] Beginner-friendly default wheels: Spirits = Vodka, Rum, Tequila, Whiskey; Themes = Citrusy (lemon, lime, orange); Tropical (pineapple, coconut, juice-forward); Dessert (coffee, chocolate, nut liqueurs); Cozy winter (cinnamon, apple, ginger, warm spice); "options works best" hint range is now 4–8 (code complete and reviewed; browser test pending, see below)
+- [x] Drop players who leave: the host removes a player when their tab closes or reloads (right away) or their connection fails (no goodbye), so the player list, Start and the "N of M judges in" count stay right; players see "Disconnected from the host." if the host vanishes; a page restored from the back/forward cache (iOS Safari) reloads so the player can rejoin (code complete and reviewed; tested in desktop Chrome tabs; phone test pending, see below)
 
 ## Next
 - [ ] Full bar lists: agree an 8-item bartender list for each wheel before the selector story starts (a list decision with the user, then the lists added as data). Starting point is the old defaults: Spirits = Whiskey (bourbon or rye), Gin, Vodka, Agave (tequila or mezcal), Sugarcane (white rum, dark rum, or cachaça), Brandy/Cognac, Amaro (Montenegro, Averna, Nonino, Cynar), Wild card; Themes = Tiki, Brunch, Dessert, Holiday, Sour, Spirit-forward, Low-ABV, Color challenge.
@@ -42,7 +43,18 @@
   - The choice is remembered on the host's phone.
 - [ ] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so picking Home bar or Full bar and then Custom again restores them (until then, picking a preset replaces the edited lists).
 
+## Browser run 2026-12-20 (desktop Chrome tabs, not phones)
+- Lobby (desktop Chrome, several tabs as host + players, not phones): create room, join by invite link and by code; player lists update on all tabs.
+- Invite link (desktop Chrome, several tabs, not phones): steps 1, 6, 7 (Enter pressed twice joins once), 8, 9, 10, 11 passed. Not run: 2–5 (copy/share buttons, clipboard, share sheet).
+- Roles (desktop Chrome, several tabs, not phones): steps 2, 4, 5 (one pair + one three-way heat with 5 players; pairing variety not checked), 7 (reload and rejoin keeps role, listed once), 10 passed. Step 1 failed (player leaving never disabled Start) → fixed by "Drop players who leave", then passed locally.
+- Both wheels (desktop Chrome, several tabs, not phones): steps 2, 3, 6, 7 passed; step 5 passed for a rejoin during the spin.
+- Round timer (desktop Chrome, several tabs, not phones): steps 6, 8, 9 passed (red "Time's up!"; vibration not checked); after New game the round time stayed at 2 min on players.
+- Voting (desktop Chrome, several tabs, not phones): steps 1, 2, 3, 4, 5, 7 passed; the score maths matched hand calculation (e.g. 4/3/5 = 80%, 77.5% shows as 78%). Step 6's tie headline passed in a final.
+- Heats and final (desktop Chrome, several tabs, not phones): steps 1, 2, 3, 5 (co-champions), 6 (unscored heat → "No winner", then crowned straight from the only heat winner), 7, 8, 9 passed. Step 4 partly: the three-way heat 2 role lines were right; a 5-player final was not reached.
+- Drop players who leave (desktop Chrome, local server, several tabs, not phones): closing a player tab removed them from the host instantly and Start disabled at 1 player; killing a player's connection without a goodbye showed "Disconnected from the host." on the player and removed them on the host; reload-and-rejoin mid-game kept the role with one host entry; the full 2-player game through Crown passed.
+
 ## Not yet verified
+Desktop-tab results are in the section above; still needed on real phones: everything at ~375×667, copy/share/clipboard, iPhone Safari, vibration, backgrounding a phone, and the spirit/theme list editing checks (not run).
 - [ ] Lobby tested on two phones via GitHub Pages (never run in a browser yet)
 - [ ] Spirit wheel: host + 2 phones via GitHub Pages (never run in a browser yet)
   1. Host creates a room. Lobby shows the editable Spirits list with the 8 defaults, "8 spirits", no hint, Start enabled.
@@ -138,3 +150,9 @@
   3. Host cuts Spirits to 3: muted "4–8 options works best" hint shows, Start stays enabled. Back to 4: hint clears. "Reset to defaults" restores the 4 spirits and 4 themes on both phones.
   4. A host with lists saved before this change (edit a list, then reload): the saved lists still load, not the new defaults.
   5. Start and Spin: the 4-slice spirit wheel and 4-slice theme wheel draw cleanly (labels readable, no gaps or overlapping colours) and land in sync on both phones; theme slice labels read "Citrusy", "Tropical", "Dessert", "Cozy winter"; the summary card shows both results, with the theme's full name and hint in brackets (e.g. "Citrusy (lemon, lime, orange)").
+- [ ] Drop players who leave: host + 2 phones via GitHub Pages
+  1. In the lobby, a player closes the tab: they disappear from the host's list within a few seconds; with 1 player left Start disables.
+  2. During voting a judge closes the tab: the host's "N of M judges in" drops.
+  3. A player locks their phone for 10–20 s, then unlocks: they are not dropped (or, if dropped, rejoining with the same name keeps their role).
+  4. On iPhone Safari, a player goes to another site and taps Back: the page reloads with the code filled in and they can rejoin.
+  5. The host closes their tab: players show "Disconnected from the host." within about a minute.
