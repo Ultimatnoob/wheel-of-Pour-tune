@@ -68,6 +68,18 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hint, .status { text-align: center; color: #8d8097; font-size: 0.9rem; }
 .status.error { color: #ff8a7a; }
 
+.invite-link {
+  font-size: 0.85rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+  margin: 4px 0;
+}
+.invite-actions { display: flex; gap: 8px; }
+.invite-actions button { margin-top: 4px; padding: 8px; font-size: 0.95rem; }
+#invite-msg { margin: 4px 0; min-height: 1.2em; }
+
 ul#player-list {
   list-style: none;
   padding: 0;

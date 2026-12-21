@@ -28,7 +28,13 @@
     <!-- Screen 2: lobby (shared by host and players) -->
     <section id="screen-lobby" class="screen">
       <h2>Room <span id="room-code" class="code"></span></h2>
-      <p class="hint">Share this code with everyone in the room.</p>
+      <p class="hint">Share the code or send this link:</p>
+      <p id="invite-link" class="invite-link"></p>
+      <div class="invite-actions">
+        <button id="btn-copy" class="secondary">Copy link</button>
+        <button id="btn-share" class="secondary hidden">Share</button>
+      </div>
+      <p id="invite-msg" class="hint"></p>
       <h3>Players</h3>
       <ul id="player-list"></ul>
       <!-- One collapsible panel per list, built by app.js (editor for host, read-only for players). -->

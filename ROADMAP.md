@@ -9,6 +9,7 @@
 - [x] Host starts game (placeholder screen)
 - [x] Spirit wheel with host-editable spirit list (code complete and reviewed; browser test pending, see below)
 - [x] Theme wheel with host-editable theme list (code complete and reviewed; browser test pending, see below)
+- [x] Invite link: lobby shows a copyable/shareable `?room=CODE` link; opening it pre-fills the code (code complete and reviewed; browser test pending, see below)
 
 ## Next
 - [ ] Competitor and judge roles
@@ -40,3 +41,15 @@
   9. Mid-game joins (a third phone, or a phone reloading and rejoining): on the spirit wheel before and after a spin; on the theme wheel before its spin (then follows the host's spin); during a theme spin (animates the remainder); after the theme landed (shows the landed wheel and the summary card with both results).
   10. Edit both lists, reload the host page, create a new room: both edited lists are pre-filled. A spirit list saved before this change still loads.
   11. A player whose connection to the host drops mid-game sees "Disconnected from the host." on the game screen.
+- [ ] Invite link: host + 2 phones via GitHub Pages (never run in a browser yet)
+  1. Open the page with no `?room=`: home screen unchanged (empty status, no focus change).
+  2. Host creates a room: lobby shows "Share the code or send this link:", the full URL ending `?room=CODE` (wraps, no horizontal scroll at ~375px), and Copy link + Share side by side.
+  3. Tap Copy link: button shows "Copied!" ~1.5s then "Copy link"; paste into a chat and check the URL.
+  4. Clipboard blocked (e.g. plain http): Copy link selects the link text and shows "Press and hold the link to copy."; the button reads "Copy link", no alert. Check on iPhone Safari that the selection and copy menu work.
+  5. On a phone, tap Share: share sheet shows the link; cancelling shows no error. On desktop without share support the Share button is hidden.
+  6. Phone A opens the link: code pre-filled, status "Joining room CODE: enter your name.", name field focused, Create room still visible, no auto-join.
+  7. Phone A types a name and presses Enter/Go: joins once (host list shows A once even if Enter is pressed repeatedly); A's lobby shows the same link and buttons.
+  8. Phone B opens the link, types a name, taps Join room: joins; address bar still shows `?room=CODE`.
+  9. `?room=ABC`, `?room=ABCDEFG`, `?room=ABCDO0`, `?room=`: no pre-fill, no status, no focus; Enter in the name field with an empty code box does nothing.
+  10. `?room=abc234` is accepted and shows `ABC234`.
+  11. Link to a room that doesn't exist: after joining, "No room with that code." and the home screen stays.

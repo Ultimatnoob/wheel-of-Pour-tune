@@ -391,6 +391,7 @@ function createRoom() {
 
   peer.on('open', () => {
     $('room-code').textContent = roomCode;
+    showInvite(roomCode);
     $('btn-start').classList.remove('hidden');
     if (panels.size === 0) {
       buildPanels();
@@ -457,6 +458,7 @@ function joinRoom() {
     hostConn.on('open', () => {
       hostConn.send({ type: 'join', name: myName });
       $('room-code').textContent = code;
+      showInvite(code);
       buildPanels();
       showScreen('screen-lobby');
     });
@@ -541,10 +543,85 @@ function startGame() {
   showGame(0);
 }
 
+// ---------- invite link ----------
+
+let inviteUrl = '';
+
+function buildInviteUrl(code) {
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('room', code);
+  return url.toString();
+}
+
+function showInvite(code) {
+  inviteUrl = buildInviteUrl(code);
+  $('invite-link').textContent = inviteUrl;
+  $('btn-share').classList.toggle('hidden', typeof navigator.share !== 'function');
+}
+
+function selectInviteText() {
+  const range = document.createRange();
+  range.selectNodeContents($('invite-link'));
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+let copyTimer = null;
+function copyInvite() {
+  const btn = $('btn-copy');
+  const fallback = () => {
+    clearTimeout(copyTimer);
+    btn.textContent = 'Copy link';
+    selectInviteText();
+    $('invite-msg').textContent = 'Press and hold the link to copy.';
+  };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return fallback();
+  navigator.clipboard.writeText(inviteUrl).then(() => {
+    $('invite-msg').textContent = '';
+    btn.textContent = 'Copied!';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { btn.textContent = 'Copy link'; }, 1500);
+  }, fallback);
+}
+
+function shareInvite() {
+  navigator.share({ title: 'Wheel of Pour-tune', text: 'Join my room', url: inviteUrl })
+    .catch((err) => {
+      if (err && err.name === 'AbortError') return;
+      $('invite-msg').textContent = 'Could not open the share sheet.';
+    });
+}
+
+// Read ?room=CODE from the page URL and prepare the home screen for joining.
+function roomFromUrl() {
+  const raw = new URLSearchParams(location.search).get('room');
+  if (!raw) return null;
+  const code = raw.trim().toUpperCase();
+  if (code.length !== CODE_LENGTH) return null;
+  for (const ch of code) if (!CODE_CHARS.includes(ch)) return null;
+  return code;
+}
+
 // ---------- wiring ----------
 
+$('btn-copy').addEventListener('click', copyInvite);
+$('btn-share').addEventListener('click', shareInvite);
 $('btn-create').addEventListener('click', createRoom);
 $('btn-join').addEventListener('click', joinRoom);
+$('name-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !$('btn-join').disabled && $('code-input').value.trim()) joinRoom();
+});
 $('btn-start').addEventListener('click', startGame);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-next').addEventListener('click', nextWheel);
+
+(function applyInviteFromUrl() {
+  const code = roomFromUrl();
+  if (!code) return;
+  $('code-input').value = code;
+  setStatus('home-status', `Joining room ${code}: enter your name.`);
+  $('name-input').focus();
+})();
