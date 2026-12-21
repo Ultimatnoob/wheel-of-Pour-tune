@@ -33,17 +33,22 @@ function validateList(items, noun) {
   return { ok: true, error: '', hint };
 }
 
-function loadList(config) {
+// Saved list under key: cleaned and capped, or null if missing, invalid, empty or storage blocked.
+function readSavedList(key) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(config.storageKey));
+    const parsed = JSON.parse(localStorage.getItem(key));
     if (Array.isArray(parsed) && parsed.every((s) => typeof s === 'string')) {
       const cleaned = cleanList(parsed).slice(0, LIST_ROWS_MAX);
       if (cleaned.length > 0) return cleaned;
     }
   } catch (e) {
-    // missing, corrupt or storage blocked: fall through to defaults
+    // missing, corrupt or storage blocked: caller falls back
   }
-  return config.defaults.slice();
+  return null;
+}
+
+function loadList(config) {
+  return readSavedList(config.storageKey) || config.defaults.slice();
 }
 
 function saveList(config, items) {

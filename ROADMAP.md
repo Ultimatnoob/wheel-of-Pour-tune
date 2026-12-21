@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Custom keeps your own lists (see "Next")
+**Next up:** Judge only (see "Next")
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -33,9 +33,9 @@
 - [x] Drop players who leave: the host removes a player when their tab closes or reloads (right away) or their connection fails (no goodbye), so the player list, Start and the "N of M judges in" count stay right; players see "Disconnected from the host." if the host vanishes; a page restored from the back/forward cache (iOS Safari) reloads so the player can rejoin (code complete and reviewed; tested in desktop Chrome tabs; phone test pending, see below)
 - [x] Full bar lists: the agreed Full bar Spirits and Themes lists are stored as data (`fullBar` on each list config in app.js), ready for the Wheels selector; no visible change yet (reviewed; nothing to test in a browser until the Wheels selector uses them)
 - [x] Wheels selector: the host's lobby has a Wheels choice (Home bar / Full bar / Custom) that sets both lists at once on every phone; players see "Wheels: …" read-only; editing an entry on a preset switches to Custom keeping the edit; hosts whose saved lists match neither preset start on Custom; Reset to defaults is gone; the choice is remembered on the host (code complete and reviewed; browser test pending, see below)
+- [x] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so Home bar or Full bar, then Custom, brings them back on every phone (also after a reload); editing on a preset starts a new Custom from that preset, replacing the old one; an emptied list never overwrites the saved Custom list (code complete and reviewed; browser test pending, see below)
 
 ## Next
-- [ ] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so picking Home bar or Full bar and then Custom again restores them (until then, picking a preset replaces the edited lists).
 - [ ] Judge only: in the lobby every phone (host included) has a "Judge Only" button to sit out the mixing and judge every heat
   - First tap: the button turns into a confirm button and a mocking line shows under it, picked at random from the list below, with its paired confirm label, plus a "Fine, I'll mix" back-out button. No tap within about 5 s reverts it. On-page only, no browser dialog.
   - Second tap confirms: the player is in no heat and judges every heat (like a late joiner).
@@ -176,3 +176,9 @@ Desktop-tab results are in the section above; still needed on real phones: every
   6. Host with old saved lists matching neither preset (set the spirits key in devtools to a custom array and remove `wheel-of-pour-tune.wheels`, reload): a new room starts on Custom with those lists.
   7. Play a game through Crown and tap New game: phone A still shows the right "Wheels: …" line. A phone B that joins after a change shows the right line straight away.
   8. On a ~375×667 portrait phone the Wheels row, both panels, Round time and Start fit sensibly.
+- [ ] Custom keeps your own lists: host + 1 phone via GitHub Pages (never run in a browser yet)
+  1. On Custom, edit a spirit and a theme. Pick Full bar: both lists change on the host and phone. Pick Custom: the edits come back on both.
+  2. Pick Home bar and reload the host page, create a room: Home bar. Pick Custom: the edits come back.
+  3. On Home bar, edit one entry: the choice flips to Custom. Pick Full bar, then Custom: you get Home bar with that one edit, not the older Custom lists.
+  4. On Custom, delete every entry of Spirits (Start shows the error). Pick Home bar, then Custom: Spirits comes back as the last non-empty Custom list.
+  5. Returning host from before this change: in devtools set `wheel-of-pour-tune.spirits` and `wheel-of-pour-tune.themes` to non-preset lists and remove `wheel-of-pour-tune.wheels` and both `.custom` keys; reload and create a room: starts on Custom with those lists. Pick Home bar, then Custom: they come back.
