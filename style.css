@@ -254,3 +254,56 @@ button.score-btn.selected { background: #f2b441; color: #1b1330; }
 .champion-pct { font-size: 3rem; font-weight: 800; color: #f2b441; margin: 0 0 12px; }
 .champion-list { list-style: none; padding: 0; margin: 0 0 16px; color: #c9bfd6; }
 .champion-list li { margin: 4px 0; overflow-wrap: anywhere; }
+
+/* ---------- wheel clip (1.6) ---------- */
+.wheel-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; }
+
+/* ---------- sound toggle, confetti ---------- */
+button#btn-sound {
+  position: fixed;
+  top: 6px;
+  right: 6px;
+  z-index: 50;
+  width: auto;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(60, 79, 122, 0.9);
+  border-radius: 16px;
+}
+.confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; }
+
+/* ---------- mixing phase extras ---------- */
+.card-box { background: #2a1f33; border-radius: 8px; margin: 8px 0; padding: 0 12px; }
+.card-box summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: #f2b441; }
+.card-body { padding-bottom: 10px; font-size: 0.9rem; }
+.card-body p { margin: 4px 0; overflow-wrap: anywhere; }
+.card-body .card-name { font-weight: 700; font-size: 1rem; color: #f5efe6; }
+.card-body .card-showoff { color: #cbbfd1; font-style: italic; }
+
+.name-box { margin: 8px 0; }
+.name-label { margin: 0 0 4px; font-size: 0.85rem; color: #cbbfd1; text-align: center; }
+.name-row { display: flex; gap: 6px; }
+.name-row input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 1rem; }
+button.dice-btn { width: 46px; flex: none; margin: 0; padding: 0; font-size: 1.4rem; background: #3a2c46; }
+
+.back-box { margin: 8px 0; }
+.back-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.back-buttons button { flex: 1 1 40%; margin: 0; padding: 10px; font-size: 1rem; background: #3c4f7a; overflow-wrap: anywhere; }
+.back-buttons button.selected { background: #f2b441; color: #1b1330; }
+
+button.calltime { margin-top: 4px; opacity: 0.85; }
+
+.curveball { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #f2b441; color: #1b1330; text-align: center; }
+.curveball-title { margin: 0; font-weight: 800; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.curveball-text { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.timer.urgent .timer-display { color: #ff6a55; animation: timer-pulse 1s ease-in-out infinite; }
+@keyframes timer-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .timer.urgent .timer-display { animation: none; } }
+
+/* 375x667 countdown screen: keep the game screen compact */
+#screen-game .summary { margin-top: 4px; }
+#screen-game .summary-line { margin: 0 0 2px; font-size: 1rem; }
+#screen-game .timer-display { font-size: 2.6rem; }

@@ -57,6 +57,11 @@
         <select id="round-select"></select>
       </label>
       <p id="round-view" class="round-view">Round time: 5 min</p>
+      <label id="curve-host" class="round-row hidden">
+        Curveballs
+        <select id="curve-select"></select>
+      </label>
+      <p id="curve-view" class="round-view">Curveballs: On</p>
       <button id="btn-start" class="hidden">Start game</button>
       <p id="start-msg" class="status error"></p>
       <p id="lobby-status" class="status">Waiting for players...</p>
@@ -73,6 +78,28 @@
       <button id="btn-judge" class="hidden">Start judging</button>
       <div id="summary" class="summary hidden"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
+      <button id="btn-calltime" class="secondary small calltime hidden">Call time early</button>
+      <div id="curveball" class="curveball hidden" role="status">
+        <p class="curveball-title">Curveball!</p>
+        <p id="curveball-text" class="curveball-text"></p>
+      </div>
+      <!-- Mixers: idea card and drink name. Judges: back a bartender. Shown after the wheels land. -->
+      <details id="card-box" class="card-box hidden">
+        <summary>Need an idea?</summary>
+        <div id="card-body" class="card-body"></div>
+      </details>
+      <div id="name-box-game" class="name-box hidden">
+        <p class="name-label">Name your creation</p>
+        <div class="name-row">
+          <input class="drink-name-input" type="text" maxlength="30" placeholder="e.g. Reckless Flamingo" autocomplete="off" aria-label="Name your creation">
+          <button type="button" class="dice-btn" aria-label="Pick a random name">&#127922;</button>
+        </div>
+      </div>
+      <div id="back-box" class="back-box hidden">
+        <p class="name-label">Who's taking this one?</p>
+        <div id="back-buttons" class="back-buttons"></div>
+        <p class="hint">Back the wrong one and you owe a sip of whatever you're drinking. Water counts.</p>
+      </div>
       <p id="game-status" class="status"></p>
     </section>
 
@@ -80,6 +107,13 @@
     <section id="screen-vote" class="screen">
       <h2>Judging</h2>
       <p class="role-line"></p>
+      <div id="name-box-vote" class="name-box hidden">
+        <p class="name-label">Name your creation</p>
+        <div class="name-row">
+          <input class="drink-name-input" type="text" maxlength="30" placeholder="e.g. Reckless Flamingo" autocomplete="off" aria-label="Name your creation">
+          <button type="button" class="dice-btn" aria-label="Pick a random name">&#127922;</button>
+        </div>
+      </div>
       <div id="vote-judge" class="hidden">
         <div id="vote-cards"></div>
         <button id="btn-submit" disabled>Submit scores</button>
@@ -108,6 +142,8 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="list-editor.js"></script>
   <script src="wheel.js"></script>
+  <script src="bar-cards.js"></script>
+  <script src="fx.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
