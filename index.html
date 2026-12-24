@@ -73,11 +73,11 @@
       <p class="role-line"></p>
       <!-- One column per list (caption + wheel), built by app.js. -->
       <div id="wheels"></div>
-      <button id="btn-spin" class="hidden">Spin</button>
-      <button id="btn-timer" class="hidden">Start timer</button>
-      <button id="btn-judge" class="hidden">Start judging</button>
-      <div id="summary" class="summary hidden"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
+      <div id="summary" class="summary hidden"></div>
+      <button id="btn-timer" class="hidden">Start timer</button>
+      <button id="btn-spin" class="hidden">Spin</button>
+      <button id="btn-judge" class="hidden">Start judging</button>
       <button id="btn-calltime" class="secondary small calltime hidden">Call time early</button>
       <div id="curveball" class="curveball hidden" role="status">
         <p class="curveball-title">Curveball!</p>
@@ -132,8 +132,19 @@
     <section id="screen-champion" class="screen">
       <h2 class="champion-title">Champion</h2>
       <p id="champion-names" class="champion-names"></p>
+      <p id="champion-drink" class="champion-drink hidden"></p>
       <p id="champion-pct" class="champion-pct hidden"></p>
       <ul id="champion-list" class="champion-list"></ul>
+      <div id="champion-awards-box" class="hidden">
+        <h3>Awards</h3>
+        <ul id="champion-awards" class="champion-list"></ul>
+      </div>
+      <div id="champion-menu-box" class="hidden">
+        <h3>Tonight's menu</h3>
+        <ul id="champion-menu" class="champion-list"></ul>
+        <button id="btn-share-menu" class="secondary">Share the menu</button>
+        <textarea id="menu-fallback" class="menu-fallback hidden" readonly rows="6" aria-label="Menu text, select to copy"></textarea>
+      </div>
       <button id="btn-newgame" class="hidden">New game</button>
     </section>
   </main>

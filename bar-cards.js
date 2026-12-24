@@ -241,3 +241,19 @@ function randomDrinkName(rand) {
   const pick = (list) => list[(rand ? rand(list.length) : Math.floor(Math.random() * list.length))];
   return `${pick(NAME_ADJECTIVES)} ${pick(NAME_NOUNS)}`;
 }
+
+// Tasting notes judges can tick on a drink (up to 2). The index travels in the scores message.
+const TASTING_NOTES = [
+  'Dangerously drinkable',
+  'Would order again',
+  'Tastes like a holiday',
+  'Brave. Very brave.',
+  'Beautifully balanced',
+  'Needs more ice',
+  'Packs a punch',
+  'Sweet tooth approved',
+  'Sharp enough to shave with',
+  'Garnish of the year',
+  'Smells incredible',
+  'I have questions',
+];

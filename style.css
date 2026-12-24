@@ -6,6 +6,7 @@ body {
   background: #1b1320;
   color: #f5efe6;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 main {
@@ -97,7 +98,7 @@ ul#player-list li {
 
 .tag { color: #f2b441; font-size: 0.8rem; }
 
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 /* ---------- list editor ---------- */
 
@@ -299,11 +300,29 @@ button.calltime { margin-top: 4px; opacity: 0.85; }
 .curveball-title { margin: 0; font-weight: 800; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
 .curveball-text { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 
+/* Pulse with opacity only: a scaling animation can overflow the page sideways. */
 .timer.urgent .timer-display { color: #ff6a55; animation: timer-pulse 1s ease-in-out infinite; }
-@keyframes timer-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes timer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .timer.urgent .timer-display { animation: none; } }
 
 /* 375x667 countdown screen: keep the game screen compact */
 #screen-game .summary { margin-top: 4px; }
 #screen-game .summary-line { margin: 0 0 2px; font-size: 1rem; }
-#screen-game .timer-display { font-size: 2.6rem; }
+#screen-game .timer-display { font-size: 5rem; line-height: 1; }
+#screen-game .timer.done .timer-display { font-size: 3rem; }
+#screen-game .timer { overflow: hidden; margin-top: 0; }
+#screen-game { overflow-x: hidden; }
+
+/* ---------- tasting notes, reveal, champion extras ---------- */
+.note-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+.note-chips.picker { justify-content: flex-start; margin-top: 4px; }
+.note-chip { display: inline-block; padding: 6px 10px; border-radius: 16px; background: #3a2c46; color: #f5efe6; font-size: 0.85rem; }
+button.note-chip { width: auto; margin: 0; min-height: 36px; font-weight: 500; }
+button.note-chip.selected { background: #f2b441; color: #1b1330; }
+.result-card.pending { opacity: 0.55; }
+.result-card.pending .result-pct { color: #8d8097; }
+.backers { text-align: center; font-weight: 600; margin: 6px 0; overflow-wrap: anywhere; }
+#vote-results { cursor: default; }
+.champion-drink { font-size: 1.2rem; font-style: italic; color: #f5efe6; margin: 0 0 8px; overflow-wrap: anywhere; }
+.champion-list li { text-align: center; }
+.menu-fallback { width: 100%; margin-top: 8px; font-size: 0.9rem; border-radius: 8px; border: 1px solid #4a3d55; background: #2a1f33; color: #f5efe6; padding: 8px; }

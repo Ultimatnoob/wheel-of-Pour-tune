@@ -350,9 +350,15 @@ function hideSummary() {
 
 // Spin button (host only) and Start timer button.
 function updateControls() {
-  // Spin disappears for good once the timer has started.
+  // Spin disappears for good once the timer has started; the wheels go with it.
   $('btn-spin').classList.toggle('hidden', !isHost || !!game.timer);
   $('btn-spin').disabled = spinning || !!game.timer;
+  // After the first spin it reads "Spin again" and steps back, so Start timer is the obvious button.
+  const spun = LISTS.some((c) => game.lists[c.id] && game.lists[c.id].spin);
+  $('btn-spin').textContent = spun ? 'Spin again' : 'Spin';
+  $('btn-spin').classList.toggle('secondary', spun);
+  $('wheels').classList.toggle('hidden', !!game.timer);
+  $('game-title').textContent = game.timer ? 'Mixing time' : 'Spin the wheels';
   updateTimerButton();
   // Host only: "Call time early" while the countdown runs.
   const counting = isHost && game.started && game.phase === 'wheels' && !!game.timer && Date.now() < game.timer.endsAt;
@@ -815,7 +821,7 @@ function joinRoom() {
         if (!champion || !game.started) return;
         game.phase = 'done';
         game.champion = champion;
-        showChampion();
+        showChampion(true);
       } else if (msg.type === 'lobby-return') {
         resetGame();
         showScreen('screen-lobby');
@@ -890,7 +896,7 @@ function applyState(msg) {
     game.phase = 'voting';
     const mine = parseScores(msg.myScores, judgeDrinks(peer.id));
     if (mine) {
-      for (const s of mine) voteDraft.set(s.drink, { taste: s.taste, theme: s.theme, presentation: s.presentation });
+      for (const s of mine) voteDraft.set(s.drink, { taste: s.taste, theme: s.theme, presentation: s.presentation, notes: s.notes });
       scoresSent = true;
     }
     showVote();
@@ -1421,6 +1427,7 @@ function resetHeatState() {
   voteDraft.clear();
   scoresSent = false;
   awaitingAck = false;
+  cancelReveal();
   // Per-heat extras: drink name, back, the names shown while voting.
   clearTimeout(nameTimer);
   nameTimer = null;
@@ -1459,6 +1466,18 @@ function isValidScore(n) {
 }
 
 // Validate a scores array against the exact drink set allowed; returns a clean copy or null.
+// Each entry may carry notes: 0-2 unique valid TASTING_NOTES indices (missing = []).
+function parseNoteIndexes(notes) {
+  if (notes === undefined || notes === null) return [];
+  if (!Array.isArray(notes) || notes.length > 2) return null;
+  const out = [];
+  for (const n of notes) {
+    if (!Number.isInteger(n) || n < 0 || n >= TASTING_NOTES.length || out.includes(n)) return null;
+    out.push(n);
+  }
+  return out;
+}
+
 function parseScores(scores, drinks) {
   if (!Array.isArray(scores) || drinks.length === 0 || scores.length !== drinks.length) return null;
   const seen = new Set();
@@ -1466,27 +1485,33 @@ function parseScores(scores, drinks) {
   for (const s of scores) {
     if (!s || typeof s !== 'object' || !drinks.includes(s.drink) || seen.has(s.drink)) return null;
     if (!SCORE_CATS.every((c) => isValidScore(s[c.key]))) return null;
+    const notes = parseNoteIndexes(s.notes);
+    if (!notes) return null;
     seen.add(s.drink);
-    out.push({ drink: s.drink, taste: s.taste, theme: s.theme, presentation: s.presentation });
+    out.push({ drink: s.drink, taste: s.taste, theme: s.theme, presentation: s.presentation, notes });
   }
   return out;
 }
 
-// Pure. heat = [{ name }, ...]; votes = { judgeName: [{ drink, taste, theme, presentation }] }.
-// Returns { results: [{ drink, name, pct, rawPct, taste, theme, presentation, judges }], winners: [drink] }.
+// Pure. heat = [{ name }, ...]; votes = { judgeName: [{ drink, taste, theme, presentation, notes? }] }.
+// Returns { results: [{ drink, name, pct, rawPct, taste, theme, presentation, judges, notes: [{ i, n }] }], winners: [drink] }.
+// notes: how often each tasting note was picked, most picked first (then lower index).
 function scoreHeat(heat, votes) {
   const raw = []; // unrounded pct per drink, used to pick winners
   const results = heat.map((p, drink) => {
     const given = Object.values(votes).map((list) => list.find((s) => s.drink === drink)).filter(Boolean);
     const n = given.length;
-    if (n === 0) return { drink, name: p.name, pct: null, rawPct: null, taste: null, theme: null, presentation: null, judges: 0 };
+    if (n === 0) return { drink, name: p.name, pct: null, rawPct: null, taste: null, theme: null, presentation: null, judges: 0, notes: [] };
     const avg = (key) => given.reduce((sum, s) => sum + s[key], 0) / n;
     const taste = avg('taste');
     const theme = avg('theme');
     const presentation = avg('presentation');
     raw[drink] = (2 * taste + theme + presentation) / 20 * 100;
     const pct = Math.round(raw[drink]);
-    return { drink, name: p.name, pct, rawPct: raw[drink], taste, theme, presentation, judges: n };
+    const counts = new Map();
+    for (const s of given) for (const i of (Array.isArray(s.notes) ? s.notes : [])) counts.set(i, (counts.get(i) || 0) + 1);
+    const notes = [...counts].map(([i, c]) => ({ i, n: c })).sort((a, b) => b.n - a.n || a.i - b.i);
+    return { drink, name: p.name, pct, rawPct: raw[drink], taste, theme, presentation, judges: n, notes };
   });
   const scored = results.filter((r) => r.judges > 0);
   let winners = [];
@@ -1499,7 +1524,8 @@ function scoreHeat(heat, votes) {
   return { results, winners };
 }
 
-// Player: validate a reveal payload ({ results, winners }) for the current heat; clean copy or null.
+// Player: validate a reveal payload ({ results, winners, backs?, more? }) for the current heat; clean copy or null.
+// results[i].notes = [{ i, n }]; backs = [{ name, drink }] (everyone who backed a bartender, even if gone).
 function parseReveal(msg) {
   const heat = game.heats[game.heat];
   if (!msg || typeof msg !== 'object' || !heat) return null;
@@ -1512,14 +1538,32 @@ function parseReveal(msg) {
     if (!(r.pct === null || (Number.isInteger(r.pct) && r.pct >= 0 && r.pct <= 100))) return null;
     if (!avgOk(r.taste) || !avgOk(r.theme) || !avgOk(r.presentation)) return null;
     if (!Number.isInteger(r.judges) || r.judges < 0 || r.judges > 100) return null;
-    results.push({ drink: i, name: r.name, pct: r.pct, taste: r.taste, theme: r.theme, presentation: r.presentation, judges: r.judges });
+    const notes = [];
+    if (r.notes !== undefined && r.notes !== null) {
+      if (!Array.isArray(r.notes) || r.notes.length > TASTING_NOTES.length) return null;
+      for (const e of r.notes) {
+        if (!e || typeof e !== 'object' || !Number.isInteger(e.i) || e.i < 0 || e.i >= TASTING_NOTES.length
+          || !Number.isInteger(e.n) || e.n < 1 || e.n > 100 || notes.some((x) => x.i === e.i)) return null;
+        notes.push({ i: e.i, n: e.n });
+      }
+    }
+    results.push({ drink: i, name: r.name, pct: r.pct, taste: r.taste, theme: r.theme, presentation: r.presentation, judges: r.judges, notes });
   }
   const winners = [];
   for (const w of msg.winners) {
     if (!Number.isInteger(w) || w < 0 || w >= heat.length || winners.includes(w)) return null;
     winners.push(w);
   }
-  return { results, winners };
+  const backs = [];
+  if (msg.backs !== undefined && msg.backs !== null) {
+    if (!Array.isArray(msg.backs) || msg.backs.length > 100) return null;
+    for (const b of msg.backs) {
+      if (!b || typeof b !== 'object' || typeof b.name !== 'string' || b.name.length > 20 || !Number.isInteger(b.drink) || b.drink < 0 || b.drink >= heat.length) return null;
+      backs.push({ name: b.name, drink: b.drink });
+    }
+  }
+  if (msg.more !== undefined && typeof msg.more !== 'boolean') return null;
+  return { results, winners, backs, more: msg.more === true };
 }
 
 // Host: the countdown is over; move every phone to the vote screen.
@@ -1560,10 +1604,23 @@ function acceptScores(senderId, name, heat, scores) {
 function revealScores() {
   if (!isHost || !game.started || game.phase !== 'voting') return;
   const { results, winners } = scoreHeat(game.heats[game.heat], game.votes);
+  // Backs of everyone who made one, even players who have since left the room.
+  const backs = Object.entries(game.backs[game.heat] || {}).slice(0, 100).map(([name, drink]) => ({ name, drink }));
+  const heat = game.heats[game.heat];
+  const store = game.drinkNames[game.heat] || {};
+  const pick = (id) => { const e = game.lists[id]; return e && e.spin ? e.items[e.spin.index] : ''; };
   game.phase = 'revealed';
-  game.reveal = { results, winners };
-  game.results[game.heat] = { results, winners };
-  sendToGuests({ type: 'reveal', heat: game.heat, results, winners });
+  // The host keeps the full record (names, wheel results, backs) for the awards and the menu.
+  game.results[game.heat] = {
+    results, winners, backs,
+    names: heat.map((p, i) => (typeof store[i] === 'string' && store[i] ? store[i] : null)),
+    spirit: pick(SPIRIT_LIST.id),
+    theme: pick(THEME_LIST.id),
+  };
+  const more = ['next', 'final'].includes(nextAction());
+  game.reveal = { results, winners, backs, more };
+  sendToGuests({ type: 'reveal', heat: game.heat, results, winners, backs, more });
+  startReveal(true);
   renderVote();
 }
 
@@ -1574,6 +1631,7 @@ function onRevealMessage(msg) {
   if (!reveal) return;
   game.phase = 'revealed';
   game.reveal = reveal;
+  startReveal(true);
   showVote();
 }
 
@@ -1627,15 +1685,53 @@ function buildVoteCards() {
       }
       card.append(label, row);
     }
+    card.appendChild(buildNoteChips(d));
     root.appendChild(card);
   }
+}
+
+// Optional tasting notes (up to 2) for drink d: toggle chips, updated in place.
+function buildNoteChips(d) {
+  const wrap = document.createElement('div');
+  const label = document.createElement('p');
+  label.className = 'score-label';
+  label.textContent = 'Tasting notes (optional, up to 2)';
+  const chips = document.createElement('div');
+  chips.className = 'note-chips picker';
+  const chosen = () => (voteDraft.get(d) || {}).notes || [];
+  const paint = () => chips.querySelectorAll('.note-chip').forEach((b, i) => {
+    const on = chosen().includes(i);
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  TASTING_NOTES.forEach((text, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'note-chip';
+    b.textContent = text;
+    b.addEventListener('click', () => {
+      const s = voteDraft.get(d) || {};
+      const notes = (s.notes || []).slice();
+      const at = notes.indexOf(i);
+      if (at >= 0) notes.splice(at, 1);
+      else if (notes.length < 2) notes.push(i);
+      else return;
+      s.notes = notes;
+      voteDraft.set(d, s);
+      paint();
+    });
+    chips.appendChild(b);
+  });
+  wrap.append(label, chips);
+  paint();
+  return wrap;
 }
 
 function submitVote() {
   if (game.phase !== 'voting' || !voteComplete()) return;
   const scores = myDrinks.map((d) => {
     const s = voteDraft.get(d);
-    return { drink: d, taste: s.taste, theme: s.theme, presentation: s.presentation };
+    return { drink: d, taste: s.taste, theme: s.theme, presentation: s.presentation, notes: (s.notes || []).slice() };
   });
   if (isHost) {
     if (!acceptScores(peer.id, myName, game.heat, scores)) return;
@@ -1680,32 +1776,192 @@ function listNames(names) {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
 }
 
+// ---------- results and the staged reveal ----------
+
+const REVEAL_DRUMROLL_MS = 1500;
+const REVEAL_COUNT_MS = 1200;
+const REVEAL_SLOT_MS = 1900; // one drink: count up, then a short pause
+let revealTimer = null; // setInterval handle while the staged reveal runs
+let revealRunning = false;
+let revealStart = 0;
+let revealOrder = []; // drink indices, lowest first
+let revealDone = []; // per drink: details already shown
+
+function reducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+// Stop any staged reveal (phase change, new heat, new game, champion, a newer reveal).
+function cancelReveal() {
+  clearInterval(revealTimer);
+  revealTimer = null;
+  revealRunning = false;
+  revealDone = [];
+}
+
+// Plain text for the winner headline.
+function winnerHeadline(results, winners) {
+  const names = winners.map((w) => results[w].name);
+  return names.length === 0 ? 'No winner: no scores were submitted'
+    : names.length === 1 ? `${game.final ? 'Final' : 'Heat'} winner: ${names[0]}` : `Tie: ${listNames(names)}`;
+}
+
+// Pure. Who called it right and who owes a sip. Tie: backing any winner is right. No winner or no backs: null.
+function backersOutcome(backs, winners) {
+  if (!Array.isArray(backs) || backs.length === 0 || winners.length === 0) return null;
+  return {
+    right: backs.filter((b) => winners.includes(b.drink)).map((b) => b.name),
+    wrong: backs.filter((b) => !winners.includes(b.drink)).map((b) => b.name),
+  };
+}
+
+// The text lines and chips of one finished result card.
+function fillResultDetails(card, r) {
+  card.querySelectorAll('.result-detail, .note-chips').forEach((el) => el.remove());
+  if (r.judges <= 0) return;
+  const detail = document.createElement('p');
+  detail.className = 'result-detail';
+  detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)} \u00b7 ${r.judges} judge${r.judges === 1 ? '' : 's'}`;
+  card.appendChild(detail);
+  if (r.notes && r.notes.length > 0) {
+    const chips = document.createElement('div');
+    chips.className = 'note-chips';
+    for (const e of r.notes) {
+      const chip = document.createElement('span');
+      chip.className = 'note-chip';
+      chip.textContent = e.n > 1 ? `${TASTING_NOTES[e.i]} \u00d7${e.n}` : TASTING_NOTES[e.i];
+      chips.appendChild(chip);
+    }
+    card.appendChild(chips);
+  }
+}
+
+// Everything shown at the end of a reveal (and straight away for late joiners): headline, outline, backers, water break.
 function renderResults() {
   const root = $('vote-results');
   root.textContent = '';
-  const { results, winners } = game.reveal;
+  const { results, winners, backs, more } = game.reveal;
   const head = document.createElement('p');
   head.className = 'winner-line';
-  const names = winners.map((w) => results[w].name);
-  head.textContent = names.length === 0 ? 'No winner: no scores were submitted'
-    : names.length === 1 ? `${game.final ? 'Final' : 'Heat'} winner: ${names[0]}` : `Tie: ${listNames(names)}`;
+  head.textContent = winnerHeadline(results, winners);
   root.appendChild(head);
-  for (const r of results) {
+  for (const r of results) { // heat order
     const card = document.createElement('div');
     card.className = 'result-card' + (winners.includes(r.drink) ? ' winner' : '');
+    card.dataset.drink = String(r.drink);
     const name = document.createElement('h3');
     name.textContent = drinkTitle(r.drink);
     const pct = document.createElement('p');
     pct.className = 'result-pct';
     pct.textContent = r.judges > 0 ? `${r.pct}%` : 'No scores';
     card.append(name, pct);
-    if (r.judges > 0) {
-      const detail = document.createElement('p');
-      detail.className = 'result-detail';
-      detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)} \u00b7 ${r.judges} judge${r.judges === 1 ? '' : 's'}`;
-      card.appendChild(detail);
-    }
+    fillResultDetails(card, r);
     root.appendChild(card);
+  }
+  const outcome = backersOutcome(backs, winners);
+  if (outcome) {
+    if (outcome.right.length > 0) {
+      const p = document.createElement('p');
+      p.className = 'backers';
+      p.textContent = `Good nose: ${outcome.right.join(', ')}`;
+      root.appendChild(p);
+    }
+    if (outcome.wrong.length > 0) {
+      const p = document.createElement('p');
+      p.className = 'backers';
+      p.textContent = `Owes a sip: ${outcome.wrong.join(', ')}`;
+      root.appendChild(p);
+    }
+  }
+  if (more) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'House rule: everyone has a glass of water before the next round.';
+    root.appendChild(p);
+  }
+}
+
+// Begin showing the reveal on this phone. live = the host just revealed. Not live (late join) or
+// reduced motion: the final state straight away. Never shows the winner before the end.
+function startReveal(live) {
+  cancelReveal();
+  if (!game.reveal || !live || reducedMotion()) return;
+  const { results, winners } = game.reveal;
+  const root = $('vote-results');
+  root.textContent = '';
+  const head = document.createElement('p');
+  head.className = 'winner-line';
+  head.textContent = 'The scores are in\u2026';
+  root.appendChild(head);
+  for (const r of results) { // heat order, so the order gives nothing away
+    const card = document.createElement('div');
+    card.className = 'result-card pending';
+    card.dataset.drink = String(r.drink);
+    const name = document.createElement('h3');
+    name.textContent = drinkTitle(r.drink);
+    const pct = document.createElement('p');
+    pct.className = 'result-pct';
+    pct.textContent = '?';
+    card.append(name, pct);
+    root.appendChild(card);
+  }
+  // Lowest first; unscored first of all; on equal % the winner (tiebreak) comes last.
+  revealOrder = results.map((r) => r.drink).sort((a, b) => {
+    const ra = results[a];
+    const rb = results[b];
+    const pa = ra.judges > 0 ? ra.pct : -1;
+    const pb = rb.judges > 0 ? rb.pct : -1;
+    if (pa !== pb) return pa - pb;
+    const wa = winners.includes(a) ? 1 : 0;
+    const wb = winners.includes(b) ? 1 : 0;
+    if (wa !== wb) return wa - wb;
+    return (ra.taste || 0) - (rb.taste || 0) || a - b;
+  });
+  revealDone = results.map(() => false);
+  revealRunning = true;
+  revealStart = Date.now();
+  fx.drumroll(REVEAL_DRUMROLL_MS);
+  revealTimer = setInterval(stepReveal, 50);
+  $('btn-next').classList.add('hidden');
+  $('vote-next-wait').classList.add('hidden');
+}
+
+function stepReveal() {
+  if (!revealRunning || !game.reveal || game.phase !== 'revealed') return cancelReveal();
+  const { results } = game.reveal;
+  const elapsed = Date.now() - revealStart;
+  revealOrder.forEach((drink, k) => {
+    const t = elapsed - REVEAL_DRUMROLL_MS - k * REVEAL_SLOT_MS;
+    if (t < 0) return;
+    const r = results[drink];
+    const card = $('vote-results').querySelector(`.result-card[data-drink="${drink}"]`);
+    if (!card) return;
+    const pct = card.querySelector('.result-pct');
+    const p = Math.min(1, t / REVEAL_COUNT_MS);
+    if (r.judges <= 0) {
+      pct.textContent = 'No scores';
+    } else {
+      pct.textContent = `${Math.round(r.pct * p)}%`;
+    }
+    card.classList.remove('pending');
+    if (p >= 1 && !revealDone[drink]) {
+      revealDone[drink] = true;
+      fillResultDetails(card, r);
+      fx.score();
+    }
+  });
+  if (elapsed >= REVEAL_DRUMROLL_MS + results.length * REVEAL_SLOT_MS) finishReveal(true);
+}
+
+// The end of the reveal (or a tap to skip): the final state, with confetti and fanfare only when it ran to the end.
+function finishReveal(celebrate) {
+  if (!revealRunning) return;
+  cancelReveal();
+  renderResults();
+  renderVote();
+  if (celebrate && game.reveal && game.reveal.winners.length > 0) {
+    fx.fanfare();
+    fx.confetti();
   }
 }
 
@@ -1721,15 +1977,17 @@ function renderVote() {
   $('vote-progress').classList.toggle('hidden', !(voting && isHost));
   $('btn-reveal').classList.toggle('hidden', !(voting && isHost));
   $('vote-results').classList.toggle('hidden', !revealed);
-  const action = revealed && isHost ? nextAction() : null;
+  // Next / Waiting only once the staged reveal has finished.
+  const ended = revealed && !revealRunning;
+  const action = ended && isHost ? nextAction() : null;
   $('btn-next').classList.toggle('hidden', !action);
   if (action) $('btn-next').textContent = NEXT_LABELS[action];
-  $('vote-next-wait').classList.toggle('hidden', !(revealed && !isHost));
+  $('vote-next-wait').classList.toggle('hidden', !(ended && !isHost));
   $('vote-status').classList.toggle('hidden', !voting);
   $('vote-sent').classList.toggle('hidden', !(voting && scoresSent));
   $('btn-submit').textContent = scoresSent ? 'Update scores' : 'Submit scores';
   $('btn-submit').disabled = !voteComplete() || awaitingAck;
-  if (revealed) renderResults();
+  if (revealed && !revealRunning) renderResults();
   updateVoteProgress();
 }
 
@@ -1770,8 +2028,10 @@ function drinkTitle(drink) {
 }
 
 function updateVoteTitles() {
-  document.querySelectorAll('#vote-cards h3').forEach((h) => { h.textContent = drinkTitle(Number(h.dataset.drink)); });
-  if (game.phase === 'revealed' && game.reveal) renderResults();
+  document.querySelectorAll('#vote-cards h3, #vote-results .result-card h3').forEach((h) => {
+    const card = h.closest('.result-card');
+    h.textContent = drinkTitle(Number(card ? card.dataset.drink : h.dataset.drink));
+  });
 }
 
 // Host: one name (or null) per drink of the current heat.
@@ -1949,6 +2209,76 @@ function startFinal() {
   enterHeat(game.heats.length - 1, true);
 }
 
+// Pure. List text without a trailing parenthetical ("Agave (tequila or mezcal)" -> "Agave"), max 60 chars.
+function menuLabel(text) {
+  const raw = String(text == null ? '' : text).trim();
+  const short = raw.replace(/\s*\([^)]*\)?\s*$/, '').trim();
+  return (short || raw).slice(0, 60);
+}
+
+// Pure. results = game.results ({ [heat]: { results, winners, backs, names, spirit, theme } }).
+// Every scored drink in heat order. The final reuses players, so they get one entry per heat they mixed in.
+function buildMenu(heats, results) {
+  const menu = [];
+  for (let h = 0; h < heats.length; h++) {
+    const entry = results[h];
+    if (!entry) continue;
+    for (const r of entry.results) {
+      if (!(r.judges > 0) || r.pct === null) continue;
+      const dn = entry.names && typeof entry.names[r.drink] === 'string' && entry.names[r.drink] ? entry.names[r.drink] : null;
+      menu.push({ drinkName: dn, by: r.name, spirit: menuLabel(entry.spirit), theme: menuLabel(entry.theme), pct: r.pct });
+    }
+  }
+  return menu;
+}
+
+// Pure. Awards from the stored results, using unrounded averages. Ties share an award; an award shared by
+// more than 3 people is skipped. Returns [{ title, names, detail }].
+function buildAwards(heats, results) {
+  const eps = 1e-9;
+  const scored = [];
+  const correct = new Map(); // backer name -> right calls
+  for (let h = 0; h < heats.length; h++) {
+    const entry = results[h];
+    if (!entry) continue;
+    for (const r of entry.results) if (r.judges > 0) scored.push(r);
+    if (entry.winners.length > 0) {
+      for (const b of entry.backs || []) if (entry.winners.includes(b.drink)) correct.set(b.name, (correct.get(b.name) || 0) + 1);
+    }
+  }
+  const awards = [];
+  const top = (items, value) => {
+    if (items.length === 0) return null;
+    const best = Math.max(...items.map(value));
+    const names = [];
+    for (const it of items) if (Math.abs(value(it) - best) < eps && !names.includes(it.name)) names.push(it.name);
+    return { best, names };
+  };
+  const add = (title, found, detail) => {
+    if (!found || found.names.length === 0 || found.names.length > 3) return;
+    awards.push({ title, names: found.names, detail });
+  };
+  const t = top(scored, (r) => r.taste);
+  add('Golden Tongue', t, t ? `${t.best.toFixed(1)} Taste average` : '');
+  const p = top(scored, (r) => r.presentation);
+  add('Best Dressed', p, p ? `${p.best.toFixed(1)} Presentation average` : '');
+  const th = top(scored, (r) => r.theme);
+  add('On the Nose', th, th ? `${th.best.toFixed(1)} Theme average` : '');
+  const nose = top([...correct].map(([name, n]) => ({ name, n })), (e) => e.n);
+  if (nose && nose.best >= 1) add('Sharpest Nose', nose, `${nose.best} right call${nose.best === 1 ? '' : 's'}`);
+  return awards;
+}
+
+function menuTitle(m) {
+  return m.drinkName ? `\u201c${m.drinkName}\u201d` : `${m.by}'s drink`;
+}
+
+// Plain text for sharing or copying.
+function menuText(menu) {
+  const lines = menu.map((m) => `${menuTitle(m)}${m.drinkName ? ` by ${m.by}` : ''} \u00b7 ${m.spirit} + ${m.theme} \u00b7 ${m.pct}%`);
+  return `Tonight's menu \u00b7 Wheel of Pour-tune\n${lines.join('\n')}`;
+}
+
 // Host: build the champion payload from the stored results and show it everywhere.
 function crownChampion() {
   const all = collectHeatWinners(game.heats, game.results, game.heats.length);
@@ -1963,14 +2293,24 @@ function crownChampion() {
       pct: Math.round(entry.results[entry.winners[0]].rawPct),
     });
   }
+  let drinkName = null;
+  if (decider.length === 1) {
+    const d = decider[0];
+    const entry = game.results[d.heat];
+    const w = entry.winners.find((x) => game.heats[d.heat][x].id === d.id);
+    if (w !== undefined && entry.names && entry.names[w]) drinkName = entry.names[w];
+  }
   game.champion = {
     names: decider.map((d) => d.name),
     pct: decider.length > 0 ? Math.round(decider[0].pct) : null,
     heatWinners,
+    drinkName,
+    awards: buildAwards(game.heats, game.results),
+    menu: buildMenu(game.heats, game.results),
   };
   game.phase = 'done';
   sendToGuests({ type: 'champion', ...game.champion });
-  showChampion();
+  showChampion(true);
 }
 
 function isShortName(s) {
@@ -1985,7 +2325,7 @@ function isPctOrNull(v) {
   return v === null || (Number.isInteger(v) && v >= 0 && v <= 100);
 }
 
-// Player: validate a champion payload ({ names, pct, heatWinners }); clean copy or null.
+// Player: validate a champion payload ({ names, pct, heatWinners, drinkName?, awards?, menu? }); clean copy or null.
 function parseChampion(msg) {
   if (!msg || typeof msg !== 'object' || !isShortNames(msg.names) || !isPctOrNull(msg.pct)) return null;
   if (!Array.isArray(msg.heatWinners) || msg.heatWinners.length > 51) return null;
@@ -1994,13 +2334,76 @@ function parseChampion(msg) {
     if (!h || typeof h !== 'object' || !isShortName(h.label) || !isShortNames(h.names) || h.names.length === 0 || !isPctOrNull(h.pct)) return null;
     heatWinners.push({ label: h.label, names: h.names.slice(), pct: h.pct });
   }
-  return { names: msg.names.slice(), pct: msg.pct, heatWinners };
+  let drinkName = null;
+  if (msg.drinkName !== undefined && msg.drinkName !== null) {
+    if (typeof msg.drinkName !== 'string' || msg.drinkName.length > DRINK_NAME_MAX) return null;
+    drinkName = msg.drinkName || null;
+  }
+  const awards = [];
+  if (msg.awards !== undefined && msg.awards !== null) {
+    if (!Array.isArray(msg.awards) || msg.awards.length > 4) return null;
+    for (const a of msg.awards) {
+      if (!a || typeof a !== 'object' || typeof a.title !== 'string' || !a.title || a.title.length > 30) return null;
+      if (!isShortNames(a.names) || a.names.length === 0 || typeof a.detail !== 'string' || a.detail.length > 60) return null;
+      awards.push({ title: a.title, names: a.names.slice(), detail: a.detail });
+    }
+  }
+  const menu = [];
+  if (msg.menu !== undefined && msg.menu !== null) {
+    if (!Array.isArray(msg.menu) || msg.menu.length > 100) return null;
+    for (const m of msg.menu) {
+      if (!m || typeof m !== 'object' || !isShortName(m.by)) return null;
+      if (!(m.drinkName === null || (typeof m.drinkName === 'string' && m.drinkName.length <= DRINK_NAME_MAX))) return null;
+      if (typeof m.spirit !== 'string' || m.spirit.length > 60 || typeof m.theme !== 'string' || m.theme.length > 60) return null;
+      if (!Number.isInteger(m.pct) || m.pct < 0 || m.pct > 100) return null;
+      menu.push({ drinkName: m.drinkName || null, by: m.by, spirit: m.spirit, theme: m.theme, pct: m.pct });
+    }
+  }
+  return { names: msg.names.slice(), pct: msg.pct, heatWinners, drinkName, awards, menu };
 }
 
-function showChampion() {
+let menuCopyTimer = null;
+
+// Share the menu: the share sheet, else the clipboard ("Copied!"), else a selectable text box.
+function shareMenu() {
+  const c = game.champion;
+  if (!c || c.menu.length === 0) return;
+  const text = menuText(c.menu);
+  const showText = () => {
+    const box = $('menu-fallback');
+    box.value = text;
+    box.classList.remove('hidden');
+    box.focus();
+    box.select();
+  };
+  const copy = () => {
+    const btn = $('btn-share-menu');
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return showText();
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = 'Copied!';
+      clearTimeout(menuCopyTimer);
+      menuCopyTimer = setTimeout(() => { btn.textContent = 'Share the menu'; }, 1500);
+    }, showText);
+  };
+  if (typeof navigator.share === 'function') {
+    navigator.share({ title: "Tonight's menu", text }).catch((err) => {
+      if (err && err.name === 'AbortError') return;
+      copy();
+    });
+  } else {
+    copy();
+  }
+}
+
+// live: the host just crowned the champion (confetti + fanfare); false for late joiners and rejoiners.
+function showChampion(live) {
+  cancelReveal();
   const c = game.champion;
   $('champion-names').textContent = c.names.length === 0 ? 'No champion: nobody was scored.'
     : c.names.length === 1 ? c.names[0] : `Co-champions: ${listNames(c.names)}`;
+  const dn = $('champion-drink');
+  dn.textContent = c.names.length === 1 && c.drinkName ? `\u201c${c.drinkName}\u201d` : '';
+  dn.classList.toggle('hidden', !dn.textContent);
   const pct = $('champion-pct');
   pct.textContent = c.pct === null ? '' : `${c.pct}%`;
   pct.classList.toggle('hidden', c.pct === null);
@@ -2011,8 +2414,32 @@ function showChampion() {
     li.textContent = `${h.label}: ${listNames(h.names)} ${h.pct === null ? '' : h.pct + '%'}`.trim();
     list.appendChild(li);
   }
+  const awards = $('champion-awards');
+  awards.textContent = '';
+  for (const a of c.awards) {
+    const li = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = a.title;
+    li.append(title, document.createTextNode(`: ${listNames(a.names)} (${a.detail})`));
+    awards.appendChild(li);
+  }
+  $('champion-awards-box').classList.toggle('hidden', c.awards.length === 0);
+  const menu = $('champion-menu');
+  menu.textContent = '';
+  for (const m of c.menu) {
+    const li = document.createElement('li');
+    li.textContent = `${menuTitle(m)}${m.drinkName ? ` by ${m.by}` : ''} \u00b7 ${m.spirit} + ${m.theme} \u00b7 ${m.pct}%`;
+    menu.appendChild(li);
+  }
+  $('champion-menu-box').classList.toggle('hidden', c.menu.length === 0);
+  $('menu-fallback').classList.add('hidden');
+  $('btn-share-menu').textContent = 'Share the menu';
   $('btn-newgame').classList.toggle('hidden', !isHost);
   showScreen('screen-champion');
+  if (live && c.names.length > 0) {
+    fx.fanfare();
+    fx.confetti();
+  }
 }
 
 // Everyone: forget the finished game so the lobby (and Start) work again.
@@ -2139,6 +2566,8 @@ $('btn-judge-back').addEventListener('click', onJudgeBackClick);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-timer').addEventListener('click', startTimer);
 $('btn-calltime').addEventListener('click', onCallTimeClick);
+$('vote-results').addEventListener('click', () => finishReveal(false));
+$('btn-share-menu').addEventListener('click', shareMenu);
 document.querySelectorAll('.drink-name-input').forEach((input) => {
   input.addEventListener('input', onDrinkNameInput);
   input.addEventListener('blur', sendMyDrinkName);
