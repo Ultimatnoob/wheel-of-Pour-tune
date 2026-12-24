@@ -3,23 +3,35 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: #1b1320;
+  background: radial-gradient(ellipse 120% 340px at 50% 0, rgba(242, 180, 65, 0.2), rgba(242, 180, 65, 0) 100%) no-repeat, #1b1320;
   color: #f5efe6;
   min-height: 100vh;
   overflow-x: hidden;
 }
 
+:root { --display: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif; }
+h1, h2, .champion-names { font-family: var(--display); }
+:focus-visible { outline: 3px solid #f2b441; outline-offset: 2px; }
+
 main {
   max-width: 420px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 12px 16px 24px;
 }
 
 .screen { display: none; }
 .screen.active { display: block; }
 
 h1, h2, h3 { text-align: center; }
-h1 { font-size: 2rem; margin-top: 16px; }
+h1 { font-size: 2rem; margin: 40px 0 4px; }
+.tagline { text-align: center; color: #e6d9c8; font-style: italic; margin: 0 0 12px; }
+.how-to { background: #2a1f33; border-radius: 8px; padding: 0 12px; margin: 0 0 8px; }
+.how-to summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.how-to summary::before, .notes-box summary::before { content: "\25B8"; display: inline-block; width: 1.1em; flex: none; }
+.how-to[open] summary::before, .notes-box[open] summary::before { content: "\25BE"; }
+.how-to ol { margin: 0 0 8px; padding-left: 20px; font-size: 0.9rem; color: #e6d9c8; }
+.how-to li { margin: 4px 0; }
+.safety { font-size: 0.85rem; color: #cbbfd1; margin: 0 0 12px; }
 
 label {
   display: flex;
@@ -33,6 +45,7 @@ label {
 input {
   font-size: 1.1rem;
   padding: 12px;
+  min-height: 44px;
   border-radius: 8px;
   border: 1px solid #4a3d55;
   background: #2a1f33;
@@ -46,6 +59,7 @@ button {
   width: 100%;
   font-size: 1.1rem;
   padding: 14px;
+  min-height: 44px;
   margin-top: 8px;
   border: none;
   border-radius: 10px;
@@ -58,7 +72,7 @@ button {
 button.secondary { background: #3c4f7a; }
 button:disabled { opacity: 0.5; cursor: default; }
 
-.divider { text-align: center; color: #8d8097; margin: 16px 0 0; }
+.divider { text-align: center; color: #b3a7bd; margin: 16px 0 0; }
 
 .code {
   font-family: ui-monospace, Consolas, monospace;
@@ -66,7 +80,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   color: #f2b441;
 }
 
-.hint, .status { text-align: center; color: #8d8097; font-size: 0.9rem; }
+.hint, .status { text-align: center; color: #b3a7bd; font-size: 0.9rem; }
 .status.error { color: #ff8a7a; }
 
 .invite-link {
@@ -77,24 +91,41 @@ button:disabled { opacity: 0.5; cursor: default; }
   -webkit-user-select: all;
   margin: 4px 0;
 }
-.invite-actions { display: flex; gap: 8px; }
-.invite-actions button { margin-top: 4px; padding: 8px; font-size: 0.95rem; }
-#invite-msg { margin: 4px 0; min-height: 1.2em; }
+.invite-actions { display: flex; gap: 6px; flex: none; }
+.invite-actions button { margin-top: 0; padding: 6px 12px; width: auto; font-size: 0.9rem; }
+#invite-msg { margin: 0; min-height: 0; font-size: 0.8rem; }
+#invite-msg:empty { display: none; }
+.lobby-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 36px; }
+.lobby-head h2 { margin: 0; font-size: 1.3rem; text-align: left; }
+#invite-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.75rem; margin: 2px 0 6px; }
+.section-label { margin: 8px 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b3a7bd; }
+.setup-heading { margin: 16px 0 0; text-align: left; font-size: 1rem; color: #f2b441; }
 
 ul#player-list {
   list-style: none;
   padding: 0;
-  margin: 12px 0;
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 ul#player-list li {
-  padding: 10px 14px;
-  margin-bottom: 8px;
-  background: #2a1f33;
-  border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
+  padding: 6px 12px;
+  background: #3a2c46;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
+
+#judge-only { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+#judge-only button { width: auto; margin-top: 0; }
+#judge-only .hint { flex: 1 1 100%; margin: 0; }
+#btn-start { margin-top: 10px; font-size: 1.2rem; padding: 16px; }
+#lobby-status { margin: 4px 0 0; }
 
 .tag { color: #f2b441; font-size: 0.8rem; }
 
@@ -116,7 +147,8 @@ ul#player-list li {
 }
 
 button.icon-btn {
-  width: 42px;
+  width: 44px;
+  min-height: 44px;
   flex: none;
   margin-top: 0;
   padding: 0;
@@ -195,8 +227,10 @@ button.small { font-size: 0.95rem; padding: 10px; }
 
 #wheels { display: flex; justify-content: center; gap: 8px; }
 .wheel-col { display: flex; flex-direction: column; align-items: center; }
-.wheel-caption { margin: 0 0 6px; font-size: 0.85rem; color: #8d8097; }
-#wheels .wheel-box { width: min(44vw, 30vh, 190px); margin: 0; }
+.wheel-caption { margin: 0 0 6px; font-size: 0.85rem; color: #b3a7bd; }
+/* Size to the column, not the viewport (vw includes a scrollbar), so the rim is never shaved. */
+.wheel-col { flex: 1 1 0; min-width: 0; }
+#wheels .wheel-box { width: min(100%, 30vh, 190px); margin: 0; }
 #wheels .wheel-pointer {
   top: -3px;
   margin-left: -7px;
@@ -212,6 +246,7 @@ button.small { font-size: 0.95rem; padding: 10px; }
 
 .round-row { flex-direction: row; align-items: center; justify-content: space-between; margin: 8px 0 0; }
 .round-row select {
+  min-height: 44px;
   font-size: 1rem;
   padding: 8px 10px;
   border-radius: 8px;
@@ -244,7 +279,7 @@ button.score-btn.selected { background: #f2b441; color: #1b1330; }
 .vote-progress { text-align: center; font-weight: 600; margin: 8px 0; }
 .winner-line { text-align: center; font-size: 1.2rem; font-weight: 700; color: #f2b441; overflow-wrap: anywhere; }
 .result-card { text-align: center; }
-.result-card.winner { outline: 3px solid #f2b441; }
+.result-card.winner { box-shadow: inset 0 0 0 3px #f2b441; }
 .result-pct { margin: 0; font-size: 2.6rem; font-weight: 800; }
 .result-detail { margin: 4px 0 0; font-size: 0.9rem; color: #c9bfd6; }
 
@@ -259,13 +294,19 @@ button.score-btn.selected { background: #f2b441; color: #1b1330; }
 /* ---------- wheel clip (1.6) ---------- */
 .wheel-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; }
 
+/* Small screens: keep headings clear of the fixed sound button */
+@media (max-width: 359px) {
+  .screen { padding-top: 48px; }
+}
+
 /* ---------- sound toggle, confetti ---------- */
 button#btn-sound {
   position: fixed;
-  top: 6px;
-  right: 6px;
+  top: 2px;
+  right: 4px;
   z-index: 50;
   width: auto;
+  min-width: 44px;
   margin: 0;
   padding: 6px 10px;
   font-size: 0.8rem;
@@ -317,12 +358,26 @@ button.calltime { margin-top: 4px; opacity: 0.85; }
 .note-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
 .note-chips.picker { justify-content: flex-start; margin-top: 4px; }
 .note-chip { display: inline-block; padding: 6px 10px; border-radius: 16px; background: #3a2c46; color: #f5efe6; font-size: 0.85rem; }
-button.note-chip { width: auto; margin: 0; min-height: 36px; font-weight: 500; }
+button.note-chip { width: auto; margin: 0; min-height: 44px; font-weight: 500; }
 button.note-chip.selected { background: #f2b441; color: #1b1330; }
 .result-card.pending { opacity: 0.55; }
-.result-card.pending .result-pct { color: #8d8097; }
+.result-card.pending .result-pct { color: #b3a7bd; }
 .backers { text-align: center; font-weight: 600; margin: 6px 0; overflow-wrap: anywhere; }
 #vote-results { cursor: default; }
 .champion-drink { font-size: 1.2rem; font-style: italic; color: #f5efe6; margin: 0 0 8px; overflow-wrap: anywhere; }
 .champion-list li { text-align: center; }
 .menu-fallback { width: 100%; margin-top: 8px; font-size: 0.9rem; border-radius: 8px; border: 1px solid #4a3d55; background: #2a1f33; color: #f5efe6; padding: 8px; }
+
+/* ---------- notes box, menu, awards ---------- */
+.notes-box { margin-top: 8px; }
+.notes-box summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; font-size: 0.95rem; color: #f2b441; }
+button.dice-btn { min-height: 44px; }
+.menu-list, .award-list { list-style: none; padding: 0; margin: 0 0 12px; text-align: left; }
+.menu-row { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 8px 0; border-bottom: 1px dashed #4a3d55; }
+.menu-name { font-family: var(--display); font-size: 1.15rem; color: #f5efe6; overflow-wrap: anywhere; }
+.menu-pct { font-family: var(--display); font-size: 1.15rem; color: #f2b441; font-variant-numeric: tabular-nums; }
+.menu-sub { grid-column: 1 / -1; font-size: 0.8rem; color: #cbbfd1; overflow-wrap: anywhere; }
+.award-row { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px dashed #4a3d55; }
+.award-title { font-family: var(--display); font-weight: 700; color: #f2b441; }
+.award-who { font-size: 0.95rem; overflow-wrap: anywhere; }
+.award-detail { font-size: 0.8rem; color: #cbbfd1; }

@@ -100,7 +100,7 @@ const lobby = new Map(); // id -> { items, validation }
 const game = {
   started: false, playerCount: null, lists: {}, spinCount: 0, heats: [], heat: 0, final: false, roundSec: DEFAULT_ROUND_MINUTES * 60, timer: null, timerCount: 0,
   phase: 'wheels', votes: Object.create(null), results: {}, reveal: null, champion: null,
-  curveballsOn: true, usedCurveballs: [], drinkNames: {}, backs: {},
+  curveballsOn: true, usedCurveballs: [], usedPairs: [], drinkNames: {}, backs: {},
 };
 // Host only: game.drinkNames[heat][drink] = name (secret until voting); game.backs[heat][judgeName] = drink;
 // game.curveballsOn (frozen at Start); game.usedCurveballs = CURVEBALLS indices used so far.
@@ -526,6 +526,26 @@ function sendToGuests(msg) {
 
 // Host: spin every wheel in LISTS order; each starts when the previous one lands.
 // Everything is decided here and sent in one message so phones need nothing else.
+// Pure. Choose a [spiritIndex, themeIndex] pair. Never the pair showing now (current) and, while any
+// remain, never a pair in `used` ([[s, t], ...]); among those prefer a spirit not used yet. When every pair
+// has been used it falls back to the least-used pairs. Uniform among the allowed candidates.
+// rand(n) -> integer in [0, n).
+function pickPair(nSpirit, nTheme, used, current, rand) {
+  const uses = new Map();
+  for (const [s, t] of used) uses.set(s * nTheme + t, (uses.get(s * nTheme + t) || 0) + 1);
+  const pairs = [];
+  for (let s = 0; s < nSpirit; s++) for (let t = 0; t < nTheme; t++) pairs.push([s, t]);
+  const others = pairs.filter(([s, t]) => !(current && current[0] === s && current[1] === t));
+  const all = others.length > 0 ? others : pairs; // a single combination: nothing else to choose
+  const count = (p) => uses.get(p[0] * nTheme + p[1]) || 0;
+  const least = Math.min(...all.map(count));
+  let pool = all.filter((p) => count(p) === least); // unused pairs while any remain, else the least used
+  const usedSpirits = new Set(used.map((p) => p[0]));
+  const freshSpirit = pool.filter((p) => !usedSpirits.has(p[0]));
+  if (freshSpirit.length > 0) pool = freshSpirit;
+  return pool[rand(pool.length)];
+}
+
 function spinWheel() {
   if (!isHost || !game.started || spinning || game.timer) return;
   const spinId = ++game.spinCount;
@@ -533,11 +553,17 @@ function spinWheel() {
   // A respin clears everyone's backs (drink names are kept).
   delete game.backs[game.heat];
   myBack = null;
+  // No repeat spirit + theme combinations in a game, and a respin never lands on the pair showing.
+  const sEntry = game.lists[SPIRIT_LIST.id];
+  const tEntry = game.lists[THEME_LIST.id];
+  const current = sEntry.spin && tEntry.spin ? [sEntry.spin.index, tEntry.spin.index] : null;
+  const pair = pickPair(sEntry.items.length, tEntry.items.length, game.usedPairs, current, randomInt);
+  const pairIndex = { [SPIRIT_LIST.id]: pair[0], [THEME_LIST.id]: pair[1] };
   const spins = LISTS.map((cfg, i) => {
     const entry = game.lists[cfg.id];
     const delayMs = i * SPIN_DURATION_MS;
     const spin = {
-      index: randomInt(entry.items.length),
+      index: pairIndex[cfg.id],
       offset: 0.2 + 0.6 * (randomInt(1000001) / 1000000),
       turns: 5 + randomInt(3),
       spinId,
@@ -1210,6 +1236,9 @@ function startTimer() {
   const durationMs = game.roundSec * 1000;
   const timerId = ++game.timerCount;
   const curveball = pickCurveball();
+  const sp = game.lists[SPIRIT_LIST.id].spin;
+  const th = game.lists[THEME_LIST.id].spin;
+  if (sp && th) game.usedPairs.push([sp.index, th.index]); // this combination is now played
   sendToGuests({ type: 'timer', timerId, durationMs, curveball });
   beginCountdown(timerId, durationMs, curveball);
 }
@@ -1445,6 +1474,7 @@ function resetVoting() {
   game.drinkNames = {};
   game.backs = {};
   game.usedCurveballs = [];
+  game.usedPairs = [];
 }
 
 // Drink indices (within the current heat) that phone `id` scores; empty if none.
@@ -1692,10 +1722,9 @@ function buildVoteCards() {
 
 // Optional tasting notes (up to 2) for drink d: toggle chips, updated in place.
 function buildNoteChips(d) {
-  const wrap = document.createElement('div');
-  const label = document.createElement('p');
-  label.className = 'score-label';
-  label.textContent = 'Tasting notes (optional, up to 2)';
+  const wrap = document.createElement('details');
+  wrap.className = 'notes-box';
+  const label = document.createElement('summary');
   const chips = document.createElement('div');
   chips.className = 'note-chips picker';
   const chosen = () => (voteDraft.get(d) || {}).notes || [];
@@ -1704,6 +1733,10 @@ function buildNoteChips(d) {
     b.classList.toggle('selected', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
+  const paintLabel = () => {
+    const n = chosen().length;
+    label.textContent = n > 0 ? `Tasting notes \u00b7 ${n} of 2` : 'Add tasting notes (up to 2)';
+  };
   TASTING_NOTES.forEach((text, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1719,11 +1752,13 @@ function buildNoteChips(d) {
       s.notes = notes;
       voteDraft.set(d, s);
       paint();
+      paintLabel();
     });
     chips.appendChild(b);
   });
   wrap.append(label, chips);
   paint();
+  paintLabel();
   return wrap;
 }
 
@@ -1821,8 +1856,12 @@ function fillResultDetails(card, r) {
   if (r.judges <= 0) return;
   const detail = document.createElement('p');
   detail.className = 'result-detail';
-  detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)} \u00b7 ${r.judges} judge${r.judges === 1 ? '' : 's'}`;
+  detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)}`;
   card.appendChild(detail);
+  const judges = document.createElement('p');
+  judges.className = 'result-detail';
+  judges.textContent = `${r.judges} judge${r.judges === 1 ? '' : 's'}`;
+  card.appendChild(judges);
   if (r.notes && r.notes.length > 0) {
     const chips = document.createElement('div');
     chips.className = 'note-chips';
@@ -1953,7 +1992,7 @@ function stepReveal() {
   if (elapsed >= REVEAL_DRUMROLL_MS + results.length * REVEAL_SLOT_MS) finishReveal(true);
 }
 
-// The end of the reveal (or a tap to skip): the final state, with confetti and fanfare only when it ran to the end.
+// The end of the reveal (or a tap to skip): the final state, with confetti and fanfare when there is a winner.
 function finishReveal(celebrate) {
   if (!revealRunning) return;
   cancelReveal();
@@ -1977,6 +2016,7 @@ function renderVote() {
   $('vote-progress').classList.toggle('hidden', !(voting && isHost));
   $('btn-reveal').classList.toggle('hidden', !(voting && isHost));
   $('vote-results').classList.toggle('hidden', !revealed);
+  $('vote-title').textContent = revealed ? 'Results' : 'Judging';
   // Next / Waiting only once the staged reveal has finished.
   const ended = revealed && !revealRunning;
   const action = ended && isHost ? nextAction() : null;
@@ -2418,9 +2458,17 @@ function showChampion(live) {
   awards.textContent = '';
   for (const a of c.awards) {
     const li = document.createElement('li');
-    const title = document.createElement('strong');
+    li.className = 'award-row';
+    const title = document.createElement('span');
+    title.className = 'award-title';
     title.textContent = a.title;
-    li.append(title, document.createTextNode(`: ${listNames(a.names)} (${a.detail})`));
+    const who = document.createElement('span');
+    who.className = 'award-who';
+    who.textContent = listNames(a.names);
+    const detail = document.createElement('span');
+    detail.className = 'award-detail';
+    detail.textContent = a.detail;
+    li.append(title, who, detail);
     awards.appendChild(li);
   }
   $('champion-awards-box').classList.toggle('hidden', c.awards.length === 0);
@@ -2428,7 +2476,17 @@ function showChampion(live) {
   menu.textContent = '';
   for (const m of c.menu) {
     const li = document.createElement('li');
-    li.textContent = `${menuTitle(m)}${m.drinkName ? ` by ${m.by}` : ''} \u00b7 ${m.spirit} + ${m.theme} \u00b7 ${m.pct}%`;
+    li.className = 'menu-row';
+    const name = document.createElement('span');
+    name.className = 'menu-name';
+    name.textContent = menuTitle(m);
+    const pct = document.createElement('span');
+    pct.className = 'menu-pct';
+    pct.textContent = `${m.pct}%`;
+    const sub = document.createElement('span');
+    sub.className = 'menu-sub';
+    sub.textContent = `${m.drinkName ? 'by ' + m.by : 'mixed by ' + m.by} \u00b7 ${m.spirit} + ${m.theme}`;
+    li.append(name, pct, sub);
     menu.appendChild(li);
   }
   $('champion-menu-box').classList.toggle('hidden', c.menu.length === 0);
@@ -2566,7 +2624,7 @@ $('btn-judge-back').addEventListener('click', onJudgeBackClick);
 $('btn-spin').addEventListener('click', spinWheel);
 $('btn-timer').addEventListener('click', startTimer);
 $('btn-calltime').addEventListener('click', onCallTimeClick);
-$('vote-results').addEventListener('click', () => finishReveal(false));
+$('vote-results').addEventListener('click', () => finishReveal(true));
 $('btn-share-menu').addEventListener('click', shareMenu);
 document.querySelectorAll('.drink-name-input').forEach((input) => {
   input.addEventListener('input', onDrinkNameInput);

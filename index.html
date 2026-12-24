@@ -11,6 +11,18 @@
     <!-- Screen 1: home (name, create or join) -->
     <section id="screen-home" class="screen active">
       <h1>Wheel of Pour-tune</h1>
+      <p class="tagline">Spin a spirit. Spin a theme. Make it delicious.</p>
+      <details id="how-to-play" class="how-to">
+        <summary>How to play</summary>
+        <ol>
+          <li>Everyone joins the room with the code or the invite link.</li>
+          <li>The host spins a spirit and a theme. Two people mix head to head each heat.</li>
+          <li>Mix your drink before the timer runs out. Stuck? Open "Need an idea?".</li>
+          <li>Everyone else judges: taste counts double, then theme and presentation.</li>
+          <li>Heat winners meet in a final, and one bartender is crowned champion.</li>
+        </ol>
+        <p class="safety">Ask about allergies before you pour. Zero-proof drinks compete on equal terms. Nobody drives home.</p>
+      </details>
       <label>
         Your name
         <input id="name-input" type="text" maxlength="20" placeholder="e.g. Dana" autocomplete="off">
@@ -30,21 +42,26 @@
 
     <!-- Screen 2: lobby (shared by host and players) -->
     <section id="screen-lobby" class="screen">
-      <h2>Room <span id="room-code" class="code"></span></h2>
-      <p class="hint">Share the code or send this link:</p>
-      <p id="invite-link" class="invite-link"></p>
-      <div class="invite-actions">
-        <button id="btn-copy" class="secondary">Copy link</button>
-        <button id="btn-share" class="secondary hidden">Share</button>
+      <div class="lobby-head">
+        <h2>Room <span id="room-code" class="code"></span></h2>
+        <div class="invite-actions">
+          <button id="btn-copy" class="secondary">Copy link</button>
+          <button id="btn-share" class="secondary hidden">Share</button>
+        </div>
       </div>
+      <p id="invite-link" class="invite-link"></p>
       <p id="invite-msg" class="hint"></p>
-      <h3>Players</h3>
+      <p class="section-label">Players</p>
       <ul id="player-list"></ul>
       <div id="judge-only">
-        <button id="btn-judge-only" class="secondary">Judge Only</button>
+        <button id="btn-judge-only" class="secondary small">Judge Only</button>
         <p id="judge-mock" class="hint hidden"></p>
         <button id="btn-judge-back" class="secondary small hidden">Fine, I'll mix</button>
       </div>
+      <button id="btn-start" class="hidden">Start game</button>
+      <p id="start-msg" class="status error"></p>
+      <p id="lobby-status" class="status">Waiting for players...</p>
+      <h3 class="setup-heading">Tonight's setup</h3>
       <label id="wheels-host" class="round-row hidden">
         Wheels
         <select id="wheels-select"></select>
@@ -62,9 +79,6 @@
         <select id="curve-select"></select>
       </label>
       <p id="curve-view" class="round-view">Curveballs: On</p>
-      <button id="btn-start" class="hidden">Start game</button>
-      <p id="start-msg" class="status error"></p>
-      <p id="lobby-status" class="status">Waiting for players...</p>
     </section>
 
     <!-- Screen 3: game (all wheels side by side) -->
@@ -105,7 +119,7 @@
 
     <!-- Screen 4: voting and results -->
     <section id="screen-vote" class="screen">
-      <h2>Judging</h2>
+      <h2 id="vote-title">Judging</h2>
       <p class="role-line"></p>
       <div id="name-box-vote" class="name-box hidden">
         <p class="name-label">Name your creation</p>
@@ -137,11 +151,11 @@
       <ul id="champion-list" class="champion-list"></ul>
       <div id="champion-awards-box" class="hidden">
         <h3>Awards</h3>
-        <ul id="champion-awards" class="champion-list"></ul>
+        <ul id="champion-awards" class="award-list"></ul>
       </div>
       <div id="champion-menu-box" class="hidden">
         <h3>Tonight's menu</h3>
-        <ul id="champion-menu" class="champion-list"></ul>
+        <ul id="champion-menu" class="menu-list"></ul>
         <button id="btn-share-menu" class="secondary">Share the menu</button>
         <textarea id="menu-fallback" class="menu-fallback hidden" readonly rows="6" aria-label="Menu text, select to copy"></textarea>
       </div>

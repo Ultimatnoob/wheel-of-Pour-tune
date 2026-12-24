@@ -101,7 +101,7 @@ const fx = (function () {
   function renderToggle() {
     if (!button) return;
     const on = enabled();
-    button.textContent = on ? '\u266a Sound on' : '\u266a Sound off';
+    button.textContent = on ? '\u266a On' : '\u266a Off';
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
     button.setAttribute('aria-label', on ? 'Sound is on. Tap to mute.' : 'Sound is off. Tap to turn on.');
   }
@@ -205,10 +205,12 @@ const fx = (function () {
     } catch (e) { /* ignore */ }
   }
 
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestLock(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { requestLock(); unlock(); } });
   // First tap anywhere unlocks audio for the host (sound defaults on there).
   document.addEventListener('pointerdown', unlock, true);
   document.addEventListener('keydown', unlock, true);
+  document.addEventListener('touchend', unlock, { capture: true, passive: true });
+  document.addEventListener('click', unlock, { capture: true, passive: true });
   mountToggle();
 
   return { spinTick, land, tick, buzzer, curveball, drumroll, score, fanfare, confetti, keepAwake, setRole, unlock };
