@@ -23,10 +23,11 @@
         </ol>
         <p class="safety">Ask about allergies before you pour. Zero-proof drinks compete on equal terms. Nobody drives home.</p>
       </details>
-      <label>
-        Your name
+      <label for="name-input">Your name</label>
+      <div class="name-row name-field">
         <input id="name-input" type="text" maxlength="20" placeholder="e.g. Dana" autocomplete="off">
-      </label>
+        <button type="button" id="btn-name-dice" class="dice-btn" aria-label="Another name">&#127922;</button>
+      </div>
       <div id="home-create">
         <button id="btn-create">Create room</button>
         <div class="divider">or</div>
@@ -51,6 +52,7 @@
       </div>
       <p id="invite-link" class="invite-link"></p>
       <p id="invite-msg" class="hint"></p>
+      <p class="name-notice hint hidden"></p>
       <p class="section-label">Players</p>
       <ul id="player-list"></ul>
       <div id="judge-only">
@@ -85,6 +87,7 @@
     <section id="screen-game" class="screen">
       <h2 id="game-title"></h2>
       <p class="role-line"></p>
+      <p class="name-notice hint hidden"></p>
       <!-- One column per list (caption + wheel), built by app.js. -->
       <div id="wheels"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>

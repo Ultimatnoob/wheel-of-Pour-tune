@@ -381,3 +381,6 @@ button.dice-btn { min-height: 44px; }
 .award-title { font-family: var(--display); font-weight: 700; color: #f2b441; }
 .award-who { font-size: 0.95rem; overflow-wrap: anywhere; }
 .award-detail { font-size: 0.8rem; color: #cbbfd1; }
+
+.name-field { margin-bottom: 12px; }
+.name-notice { margin: 4px 0; color: #f2b441; }

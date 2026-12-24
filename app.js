@@ -70,8 +70,11 @@ let roomCode = '';
 // Set when the page was opened with ?room=CODE (invite link): this phone can only join that room.
 let inviteCode = null;
 
-// Host only: peerId -> { conn, name }
+// Host only: peerId -> { conn, name (the assigned, unique name), token, judgeOnly }
 const guests = new Map();
+// Host only, for the life of the room: token -> { requested, assigned, judgeOnly, peerId }.
+// A phone keeps its token across a reload, so the host recognises it instead of guessing from the name.
+const tokens = new Map();
 // Player only: the connection to the host
 let hostConn = null;
 
@@ -638,6 +641,178 @@ function stateMessage(forName, forId) {
   };
 }
 
+// ---------- unique player names ----------
+
+const TOKEN_STORAGE_KEY = 'wheel-of-pour-tune.token';
+const NAME_STORAGE_KEY = 'wheel-of-pour-tune.name';
+const NAME_TTL_MS = 12 * 60 * 60 * 1000;
+let memoryToken = null;
+
+// This tab's random id (sessionStorage, in-memory fallback). Sent only to the host, in 'join'.
+function getToken() {
+  try {
+    let t = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (parseToken(t)) return t;
+    t = makeToken();
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, t);
+    return t;
+  } catch (e) {
+    if (!memoryToken) memoryToken = makeToken();
+    return memoryToken;
+  }
+}
+
+function makeToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Host: a token is a string of 8-64 characters; anything else means "no token".
+function parseToken(t) {
+  return typeof t === 'string' && t.length >= 8 && t.length <= 64 ? t : null;
+}
+
+// Pure. Decide the name for a joining phone. env = {
+//   hostName, joinerId, started, tokens (Map token -> { requested, assigned }),
+//   phones: [{ id, name, token }]   connected guests (the joiner's own old entry is ignored),
+//   reserved: [names]               names in game.heats, game.votes and game.backs },
+// Returns { name, replaceId, taken } where replaceId is an older connection with the same token to drop (or null),
+// and taken is true only when the requested name was held and rule 3 picked a different one.
+function decideName(requested, token, env) {
+  const lc = (x) => String(x).toLowerCase();
+  const base = String(requested).trim().slice(0, PLAYER_NAME_MAX) || 'Guest';
+  const known = token ? env.tokens.get(token) : null;
+  const others = env.phones.filter((p) => p.id !== env.joinerId);
+  const old = token ? others.find((p) => p.token === token) : null;
+  const replaceId = old ? old.id : null;
+  const live = others.filter((p) => p !== old);
+  const heldBy = (n) => lc(env.hostName) === lc(n) || live.some((p) => lc(p.name) === lc(n));
+  // 1. A phone we know: keep its name (always mid-game; in the lobby while it still asks for the same one).
+  if (known && (env.started || lc(base) === lc(known.requested) || lc(base) === lc(known.assigned)) && !heldBy(known.assigned)) {
+    return { name: known.assigned, replaceId, taken: false };
+  }
+  // 2. Free as typed.
+  if (!heldBy(base)) return { name: base, replaceId, taken: false };
+  // 3. Taken by another connected phone: first free " 2", " 3"...
+  const busy = (n) => heldBy(n) || env.reserved.some((r) => lc(r) === lc(n));
+  for (let i = 2; i < 1000; i++) {
+    const suffix = ` ${i}`;
+    const candidate = base.slice(0, PLAYER_NAME_MAX - suffix.length).trimEnd() + suffix;
+    if (!busy(candidate)) return { name: candidate, replaceId, taken: true };
+  }
+  return { name: base.slice(0, PLAYER_NAME_MAX - 4).trimEnd() + ' ' + (1000 + randomInt(9000)), replaceId, taken: true };
+}
+
+// Host: names that belong to the running game (heats, votes, backs), so a newcomer never takes one.
+function reservedNames() {
+  const out = game.heats.flat().map((p) => p.name);
+  out.push(...Object.keys(game.votes));
+  for (const heat of Object.values(game.backs)) out.push(...Object.keys(heat));
+  return out;
+}
+
+// Host: a phone sent 'join'. Pick its name, replace an older connection of the same phone, rebind its role.
+function onGuestJoin(conn, msg) {
+  const requested = cleanName(msg.name) || 'Guest';
+  const token = parseToken(msg.token);
+  const decision = decideName(requested, token, {
+    hostName: myName,
+    joinerId: conn.peer,
+    started: game.started,
+    tokens,
+    phones: [...guests].map(([id, g]) => ({ id, name: g.name, token: g.token })),
+    reserved: reservedNames(),
+  });
+  const record = token ? tokens.get(token) : null;
+  let oldId = decision.replaceId || (record ? record.peerId : null);
+  if (decision.replaceId) {
+    const stale = guests.get(decision.replaceId);
+    guests.delete(decision.replaceId);
+    if (stale) stale.conn.close(); // its later 'close' finds nothing to drop
+  }
+  const judgeOnly = !game.started && record ? record.judgeOnly === true : false;
+  guests.set(conn.peer, { conn, name: decision.name, token, judgeOnly });
+  if (token) tokens.set(token, { requested, assigned: decision.name, judgeOnly, peerId: conn.peer });
+  conn.send({ type: 'welcome', name: decision.name, taken: decision.taken });
+  let rebound = false;
+  if (game.started) {
+    // Same phone (known token): take over its old peer id. Otherwise a stranger who typed a free name.
+    if (oldId && oldId !== conn.peer && game.heats.some((h) => h.some((p) => p.id === oldId))) {
+      for (const p of game.heats.flat()) if (p.id === oldId) p.id = conn.peer;
+      rebound = true;
+    }
+    if (rebindHeatEntry(conn.peer, decision.name)) rebound = true;
+  }
+  if (rebound) sendToGuests({ type: 'heats', heats: game.heats, heat: game.heat, final: game.final });
+  broadcastLobby();
+  for (const cfg of LISTS) {
+    const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
+    conn.send({ type: 'list', list: cfg.id, items });
+  }
+  conn.send(settingsMessage(game.started ? game.roundSec : lobbyRoundSec));
+  if (game.started) conn.send(stateMessage(decision.name, conn.peer));
+}
+
+// Player: the host told us our (unique) name.
+function onWelcome(msg) {
+  if (typeof msg.name !== 'string') return;
+  const name = msg.name.trim();
+  if (name.length < 1 || name.length > PLAYER_NAME_MAX) return;
+  const typed = myName;
+  myName = name;
+  saveName(name);
+  const changed = name.toLowerCase() !== typed.toLowerCase();
+  const taken = msg.taken === true;
+  document.querySelectorAll('.name-notice').forEach((el) => {
+    el.textContent = !changed ? '' : taken ? `Someone here is already ${typed}, so you're ${name}.` : `Welcome back! You're still ${name} in this game.`;
+    el.classList.toggle('hidden', !changed);
+  });
+}
+
+// Remember the name for 12 hours so a reloaded or reopened page rejoins under it.
+function saveName(name) {
+  try { localStorage.setItem(NAME_STORAGE_KEY, JSON.stringify({ name, at: Date.now() })); } catch (e) { /* ignore */ }
+}
+
+function loadSavedName() {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAME_STORAGE_KEY));
+    if (v && typeof v.name === 'string' && Number.isFinite(v.at) && Date.now() - v.at < NAME_TTL_MS && v.at <= Date.now() + 60000) {
+      const n = cleanName(v.name);
+      if (n) return n;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+// Name field: prefilled with a saved or generated name; a generated one is selected on focus so typing replaces it.
+let nameGenerated = false;
+let lastGeneratedName = '';
+
+function generateName() {
+  let n;
+  do { n = randomPlayerName(randomInt); } while (n === lastGeneratedName);
+  lastGeneratedName = n;
+  return n;
+}
+
+function setupNameField() {
+  const input = $('name-input');
+  const saved = loadSavedName();
+  if (saved) {
+    input.value = saved;
+  } else {
+    input.value = generateName();
+    nameGenerated = true;
+  }
+  input.addEventListener('input', () => { nameGenerated = false; });
+  input.addEventListener('focus', () => { if (nameGenerated) setTimeout(() => { input.select(); input.setSelectionRange(0, input.value.length); }, 0); });
+  $('btn-name-dice').addEventListener('click', () => {
+    input.value = generateName();
+    nameGenerated = true;
+  });
+}
+
 function createRoom() {
   if (inviteCode) return;
   myName = cleanName($('name-input').value);
@@ -653,6 +828,7 @@ function createRoom() {
   peer = new Peer(ID_PREFIX + roomCode);
 
   peer.on('open', () => {
+    saveName(myName);
     $('room-code').textContent = roomCode;
     showInvite(roomCode);
     $('btn-start').classList.remove('hidden');
@@ -678,17 +854,7 @@ function createRoom() {
     conn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'join' && typeof msg.name === 'string') {
-        guests.set(conn.peer, { conn, name: cleanName(msg.name) || 'Guest', judgeOnly: false });
-        if (game.started && rebindHeatEntry(conn.peer, guests.get(conn.peer).name)) {
-          sendToGuests({ type: 'heats', heats: game.heats, heat: game.heat, final: game.final });
-        }
-        broadcastLobby();
-        for (const cfg of LISTS) {
-          const items = game.started ? game.lists[cfg.id].items : lobby.get(cfg.id).items;
-          conn.send({ type: 'list', list: cfg.id, items });
-        }
-        conn.send(settingsMessage(game.started ? game.roundSec : lobbyRoundSec));
-        if (game.started) conn.send(stateMessage(guests.get(conn.peer).name, conn.peer));
+        onGuestJoin(conn, msg);
       } else if (msg.type === 'drinkName') {
         if (guests.has(conn.peer) && guests.get(conn.peer).conn === conn) acceptDrinkName(conn.peer, msg.heat, msg.name);
       } else if (msg.type === 'back') {
@@ -698,6 +864,7 @@ function createRoom() {
         const g = guests.get(conn.peer);
         if (g && typeof msg.on === 'boolean' && !game.started) {
           g.judgeOnly = msg.on;
+          if (g.token && tokens.has(g.token)) tokens.get(g.token).judgeOnly = msg.on;
           broadcastLobby();
         }
       } else if (msg.type === 'scores') {
@@ -778,7 +945,8 @@ function joinRoom() {
     hostConn = peer.connect(ID_PREFIX + code, { reliable: true });
 
     hostConn.on('open', () => {
-      hostConn.send({ type: 'join', name: myName });
+      hostConn.send({ type: 'join', name: myName, token: getToken() });
+      saveName(myName);
       $('room-code').textContent = code;
       showInvite(code);
       buildPanels();
@@ -787,7 +955,9 @@ function joinRoom() {
 
     hostConn.on('data', (msg) => {
       if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'lobby' && Array.isArray(msg.players)) {
+      if (msg.type === 'welcome') {
+        onWelcome(msg);
+      } else if (msg.type === 'lobby' && Array.isArray(msg.players)) {
         renderPlayers(msg.players);
         syncJudgeOnlyFromLobby(msg);
       } else if (msg.type === 'list') {
@@ -1394,16 +1564,10 @@ function rebindHeatEntry(newId, name) {
   if (game.heats.some((h) => h.some((p) => p.id === newId))) return false;
   const connected = (id) => id === peer.id || (guests.has(id) && id !== newId && guests.get(id).conn.open);
   const entries = game.heats.flat().filter((p) => p.name === name && p.id !== peer.id);
-  let entry = entries.find((p) => !connected(p.id));
-  if (!entry) {
-    // A reloaded phone's old connection can stay open for a while: treat it as stale.
-    entry = entries.find((p) => p.id !== newId && guests.has(p.id));
-    if (!entry) return false;
-    const stale = guests.get(entry.id);
-    guests.delete(entry.id);
-    stale.conn.close();
-    broadcastLobby();
-  }
+  // Only an entry nobody is connected as. A phone we know by token is rebound in onGuestJoin; an open
+  // connection is never stolen (it would let a second Sam take the first one's role).
+  const entry = entries.find((p) => !connected(p.id));
+  if (!entry) return false;
   const oldId = entry.id;
   for (const p of game.heats.flat()) {
     if (p.id === oldId) p.id = newId;
@@ -2141,7 +2305,7 @@ function acceptBack(senderId, name, heat, drink) {
   if (!isHost || !game.started || game.phase !== 'wheels' || heat !== game.heat || !landed || spinning) return false;
   const h = game.heats[game.heat];
   if (!h || h.some((p) => p.id === senderId) || !Number.isInteger(drink) || drink < 0 || drink >= h.length) return false;
-  if (!game.backs[heat]) game.backs[heat] = {};
+  if (!game.backs[heat]) game.backs[heat] = Object.create(null);
   game.backs[heat][name] = drink;
   return true;
 }
@@ -2521,6 +2685,7 @@ function resetGame() {
   renderJudgeControl();
   fx.keepAwake(false);
   renderMixExtras();
+  document.querySelectorAll('.name-notice').forEach((el) => { el.textContent = ''; el.classList.add('hidden'); });
 }
 
 // Host: send everyone back to the lobby with the current lists and round time.
@@ -2630,18 +2795,19 @@ document.querySelectorAll('.drink-name-input').forEach((input) => {
   input.addEventListener('input', onDrinkNameInput);
   input.addEventListener('blur', sendMyDrinkName);
 });
-document.querySelectorAll('.dice-btn').forEach((b) => b.addEventListener('click', onDiceClick));
+document.querySelectorAll('.name-box .dice-btn').forEach((b) => b.addEventListener('click', onDiceClick));
 $('btn-judge').addEventListener('click', startJudging);
 $('btn-submit').addEventListener('click', submitVote);
 $('btn-reveal').addEventListener('click', revealScores);
 $('btn-next').addEventListener('click', onNextClick);
 $('btn-newgame').addEventListener('click', newGame);
 
+setupNameField();
+
 (function applyInviteFromUrl() {
   const code = roomFromUrl();
   if (!code) return;
   $('code-input').value = code;
   setInviteView(code);
-  setStatus('home-status', `Joining room ${code}: enter your name.`);
-  $('name-input').focus();
+  setStatus('home-status', `Joining room ${code}: keep this name or type your own.`);
 })();

@@ -1,6 +1,6 @@
 # Wheel of Pour-tune roadmap
 
-**Next up:** Phone checks for the fun pass, then the same-name fix
+**Next up:** Phone checks for the fun pass
 
 ## Game format (decided)
 - Everyone plays in heats of two. Both competitors in a heat mix to the same spirit + theme spin. Everyone else judges.
@@ -37,10 +37,10 @@
 - [x] Judge only: every phone in the lobby (host included) has a Judge Only button; the first tap shows a random mocking line with its confirm label and a "Fine, I'll mix" back-out (reverts after ~5 s); confirming puts the player in no heat so they judge every heat; "Mix after all" switches back with no mocking; judge-only players show a "judging" tag on every phone; the choice locks at Start and is kept across New game; Start needs at least 2 people mixing (code complete and reviewed; browser test pending, see below)
 - [x] Invite link shows Join only: when `?room=` holds a valid code the home screen hides Create room and the "or" divider, makes "Join room CODE" the main button, and shows a small "Start my own room instead" button that restores the normal home screen; createRoom() refuses while the invite view is active. Fixes guests tapping Create room and ending up hosting their own room (`node --check app.js` passes; reviewer ran: no bugs, view toggle folded into one helper; browser test pending, see below)
 - [x] Fun pass (branch story/fun-pass, not merged): bartender's card with a recipe start and a show-off move; name your drink (with dice); judges back a bartender; curveballs at half time (host can switch off); call time early; wheels hidden and big clock during mixing; no repeated spirit + theme pair; tasting notes; drum-roll reveal with confetti; water break line; awards and shareable Tonight's menu; sounds (host on, guests off by default); screen kept awake; how to play; new look and lobby layout; scrollbar fix on the game screen. Status: code complete, reviewed, browser-tested in desktop Chrome iframes only, phone tests pending.
+- [x] Unique player names and a name generator (branch story/fun-pass, not merged): a second Sam becomes Sam 2 and is told so; each tab has a private token so a reload keeps its name, role, scores, pick and Judge Only choice; the name field starts with a punny or drunken name (e.g. Smashed Panda), dice for another, remembered for 12 hours; invited guests can join in one tap. Reviewed; browser-tested in desktop Chrome iframes, phones pending.
 
 ## Next
 - Phone checks for the fun pass
-- Two players with the same name overwrite each other's scores and backs (scores issue existed before the fun pass)
 
 ## Browser run 2026-12-20 (desktop Chrome tabs, not phones)
 - Lobby (desktop Chrome, several tabs as host + players, not phones): create room, join by invite link and by code; player lists update on all tabs.
@@ -56,6 +56,7 @@
 - 4 players, Home bar, two heats + final + New game: names, backs, curveball, call time early (two taps), staged reveal, good nose / owes a sip, awards, menu, mixer reload mid-round restored role, name and clock; New game cleared state. Timer lengths were shortened by script in this run.
 - 5 players, Full bar, a real 2-minute round in heat 1: judge reload mid-round, curveball absent at 1:02 and shown on all five at 0:58; three-way heat 2; final; three different pairs; tap to skip the reveal; no console errors.
 - 4 players, host and one guest judge-only, Curveballs Off, one tied heat: no curveball was sent, both judge-only phones could back a bartender, a tie counts every backer as right, co-champions screen correct, no console errors.
+- 5 players, four of them named Sam (host included): became Sam, Sam 2, sam 3, Sam 4; three Sams judged one heat and all three scores and backs counted; a mixer and a judge reloaded mid-round, typed Sam again and kept their name, role and pick; the dice gave six different names in a row; invite view shows a pre-filled name; home screen fits 320px; no console errors.
 - Not run: real phones, sound by ear, share sheet/clipboard for the menu, wake lock, iPhone Safari, reduced motion, phones narrower than 360px.
 
 ## Not yet verified
@@ -200,3 +201,5 @@ Desktop-tab results are in the section above; still needed on real phones: every
   5. iPhone Safari: repeat steps 1–4 on an iPhone (sound, wake lock and layout).
   6. Reduced motion (phone setting on): the reveal goes straight to the final state with no confetti.
   7. Phones narrower than 360px: check the game screen layout (wheels, Spin, countdown, summary card) and that nothing is cut off.
+  8. iPhone Safari: tap a generated name in the name field; the whole name is selected.
+  9. Close and reopen the page mid-game: the same name, role and pick come back.

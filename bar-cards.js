@@ -257,3 +257,28 @@ const TASTING_NOTES = [
   'Smells incredible',
   'I have questions',
 ];
+
+// Player names for the home screen: half puns, half "drunk word + animal". Always at most 20 characters.
+const NAME_PUNS = [
+  'Tequila Mockingbird', 'Gin Reaper', 'Rum Forrest Rum', 'Whiskey Business', 'Pour Decisions',
+  'Obi-Wine Kenobi', 'Martini McFly', 'Bourbon Legend', 'Rye Gosling', 'Absinthe Minded',
+  'Sir Sips-a-Lot', 'Mai Tai Fighter', 'Gin Diesel', 'Bellini Eilish', 'Negroni Macaroni',
+  'Julep Caesar', 'Spritz Happens', 'Cognac the Barbarian', 'Cider Man', 'Vermouth to Feed',
+];
+const NAME_DRUNK_WORDS = [
+  'Smashed', 'Tipsy', 'Sloshed', 'Pickled', 'Sozzled', 'Buzzed', 'Hammered', 'Wobbly',
+  'Woozy', 'Merry', 'Fizzy', 'Plastered', 'Squiffy', 'Tiddly', 'Hungover', 'Blotto',
+];
+const NAME_ANIMALS = [
+  'Panda', 'Otter', 'Flamingo', 'Badger', 'Llama', 'Penguin', 'Walrus', 'Raccoon',
+  'Hedgehog', 'Koala', 'Moose', 'Ferret', 'Sloth', 'Pelican', 'Hamster', 'Alpaca',
+];
+const PLAYER_NAME_MAX = 20;
+
+// rand(n) -> integer in [0, n); defaults to Math.random.
+function randomPlayerName(rand) {
+  const pick = (list) => list[rand ? rand(list.length) : Math.floor(Math.random() * list.length)];
+  const half = rand ? rand(2) : Math.floor(Math.random() * 2);
+  const name = half === 0 ? pick(NAME_PUNS) : `${pick(NAME_DRUNK_WORDS)} ${pick(NAME_ANIMALS)}`;
+  return name.slice(0, PLAYER_NAME_MAX);
+}
