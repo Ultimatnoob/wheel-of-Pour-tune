@@ -53,7 +53,12 @@ function createWheel(container) {
   const svg = svgEl('svg', { viewBox: '-100 -100 200 200', class: 'wheel-svg', role: 'img', 'aria-label': 'Wheel' });
   const pointer = document.createElement('div');
   pointer.className = 'wheel-pointer';
-  container.append(svg, pointer);
+  // The rotated SVG's corners would overflow the page and cause scrollbars: clip them to a circle.
+  // The pointer is a sibling of the clip, so it is not cut off.
+  const clip = document.createElement('div');
+  clip.className = 'wheel-clip';
+  clip.appendChild(svg);
+  container.append(clip, pointer);
 
   let items = [];
   let angle = 0;

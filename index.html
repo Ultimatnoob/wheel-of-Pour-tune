@@ -11,10 +11,23 @@
     <!-- Screen 1: home (name, create or join) -->
     <section id="screen-home" class="screen active">
       <h1>Wheel of Pour-tune</h1>
-      <label>
-        Your name
+      <p class="tagline">Spin a spirit. Spin a theme. Make it delicious.</p>
+      <details id="how-to-play" class="how-to">
+        <summary>How to play</summary>
+        <ol>
+          <li>Everyone joins the room with the code or the invite link.</li>
+          <li>The host spins a spirit and a theme. Two people mix head to head each heat.</li>
+          <li>Mix your drink before the timer runs out. Stuck? Open "Need an idea?".</li>
+          <li>Everyone else judges: taste counts double, then theme and presentation.</li>
+          <li>Heat winners meet in a final, and one bartender is crowned champion.</li>
+        </ol>
+        <p class="safety">Ask about allergies before you pour. Zero-proof drinks compete on equal terms. Nobody drives home.</p>
+      </details>
+      <label for="name-input">Your name</label>
+      <div class="name-row name-field">
         <input id="name-input" type="text" maxlength="20" placeholder="e.g. Dana" autocomplete="off">
-      </label>
+        <button type="button" id="btn-name-dice" class="dice-btn" aria-label="Another name">&#127922;</button>
+      </div>
       <div id="home-create">
         <button id="btn-create">Create room</button>
         <div class="divider">or</div>
@@ -30,21 +43,27 @@
 
     <!-- Screen 2: lobby (shared by host and players) -->
     <section id="screen-lobby" class="screen">
-      <h2>Room <span id="room-code" class="code"></span></h2>
-      <p class="hint">Share the code or send this link:</p>
-      <p id="invite-link" class="invite-link"></p>
-      <div class="invite-actions">
-        <button id="btn-copy" class="secondary">Copy link</button>
-        <button id="btn-share" class="secondary hidden">Share</button>
+      <div class="lobby-head">
+        <h2>Room <span id="room-code" class="code"></span></h2>
+        <div class="invite-actions">
+          <button id="btn-copy" class="secondary">Copy link</button>
+          <button id="btn-share" class="secondary hidden">Share</button>
+        </div>
       </div>
+      <p id="invite-link" class="invite-link"></p>
       <p id="invite-msg" class="hint"></p>
-      <h3>Players</h3>
+      <p class="name-notice hint hidden"></p>
+      <p class="section-label">Players</p>
       <ul id="player-list"></ul>
       <div id="judge-only">
-        <button id="btn-judge-only" class="secondary">Judge Only</button>
+        <button id="btn-judge-only" class="secondary small">Judge Only</button>
         <p id="judge-mock" class="hint hidden"></p>
         <button id="btn-judge-back" class="secondary small hidden">Fine, I'll mix</button>
       </div>
+      <button id="btn-start" class="hidden">Start game</button>
+      <p id="start-msg" class="status error"></p>
+      <p id="lobby-status" class="status">Waiting for players...</p>
+      <h3 class="setup-heading">Tonight's setup</h3>
       <label id="wheels-host" class="round-row hidden">
         Wheels
         <select id="wheels-select"></select>
@@ -57,29 +76,61 @@
         <select id="round-select"></select>
       </label>
       <p id="round-view" class="round-view">Round time: 5 min</p>
-      <button id="btn-start" class="hidden">Start game</button>
-      <p id="start-msg" class="status error"></p>
-      <p id="lobby-status" class="status">Waiting for players...</p>
+      <label id="curve-host" class="round-row hidden">
+        Curveballs
+        <select id="curve-select"></select>
+      </label>
+      <p id="curve-view" class="round-view">Curveballs: On</p>
     </section>
 
     <!-- Screen 3: game (all wheels side by side) -->
     <section id="screen-game" class="screen">
       <h2 id="game-title"></h2>
       <p class="role-line"></p>
+      <p class="name-notice hint hidden"></p>
       <!-- One column per list (caption + wheel), built by app.js. -->
       <div id="wheels"></div>
-      <button id="btn-spin" class="hidden">Spin</button>
-      <button id="btn-timer" class="hidden">Start timer</button>
-      <button id="btn-judge" class="hidden">Start judging</button>
-      <div id="summary" class="summary hidden"></div>
       <div id="timer" class="timer hidden"><p id="timer-display" class="timer-display"></p></div>
+      <div id="summary" class="summary hidden"></div>
+      <button id="btn-timer" class="hidden">Start timer</button>
+      <button id="btn-spin" class="hidden">Spin</button>
+      <button id="btn-judge" class="hidden">Start judging</button>
+      <button id="btn-calltime" class="secondary small calltime hidden">Call time early</button>
+      <div id="curveball" class="curveball hidden" role="status">
+        <p class="curveball-title">Curveball!</p>
+        <p id="curveball-text" class="curveball-text"></p>
+      </div>
+      <!-- Mixers: idea card and drink name. Judges: back a bartender. Shown after the wheels land. -->
+      <details id="card-box" class="card-box hidden">
+        <summary>Need an idea?</summary>
+        <div id="card-body" class="card-body"></div>
+      </details>
+      <div id="name-box-game" class="name-box hidden">
+        <p class="name-label">Name your creation</p>
+        <div class="name-row">
+          <input class="drink-name-input" type="text" maxlength="30" placeholder="e.g. Reckless Flamingo" autocomplete="off" aria-label="Name your creation">
+          <button type="button" class="dice-btn" aria-label="Pick a random name">&#127922;</button>
+        </div>
+      </div>
+      <div id="back-box" class="back-box hidden">
+        <p class="name-label">Who's taking this one?</p>
+        <div id="back-buttons" class="back-buttons"></div>
+        <p class="hint">Back the wrong one and you owe a sip of whatever you're drinking. Water counts.</p>
+      </div>
       <p id="game-status" class="status"></p>
     </section>
 
     <!-- Screen 4: voting and results -->
     <section id="screen-vote" class="screen">
-      <h2>Judging</h2>
+      <h2 id="vote-title">Judging</h2>
       <p class="role-line"></p>
+      <div id="name-box-vote" class="name-box hidden">
+        <p class="name-label">Name your creation</p>
+        <div class="name-row">
+          <input class="drink-name-input" type="text" maxlength="30" placeholder="e.g. Reckless Flamingo" autocomplete="off" aria-label="Name your creation">
+          <button type="button" class="dice-btn" aria-label="Pick a random name">&#127922;</button>
+        </div>
+      </div>
       <div id="vote-judge" class="hidden">
         <div id="vote-cards"></div>
         <button id="btn-submit" disabled>Submit scores</button>
@@ -98,8 +149,19 @@
     <section id="screen-champion" class="screen">
       <h2 class="champion-title">Champion</h2>
       <p id="champion-names" class="champion-names"></p>
+      <p id="champion-drink" class="champion-drink hidden"></p>
       <p id="champion-pct" class="champion-pct hidden"></p>
       <ul id="champion-list" class="champion-list"></ul>
+      <div id="champion-awards-box" class="hidden">
+        <h3>Awards</h3>
+        <ul id="champion-awards" class="award-list"></ul>
+      </div>
+      <div id="champion-menu-box" class="hidden">
+        <h3>Tonight's menu</h3>
+        <ul id="champion-menu" class="menu-list"></ul>
+        <button id="btn-share-menu" class="secondary">Share the menu</button>
+        <textarea id="menu-fallback" class="menu-fallback hidden" readonly rows="6" aria-label="Menu text, select to copy"></textarea>
+      </div>
       <button id="btn-newgame" class="hidden">New game</button>
     </section>
   </main>
@@ -108,6 +170,8 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="list-editor.js"></script>
   <script src="wheel.js"></script>
+  <script src="bar-cards.js"></script>
+  <script src="fx.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
