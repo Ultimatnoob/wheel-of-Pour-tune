@@ -36,6 +36,7 @@
 - [x] Custom keeps your own lists: the host's Custom lists are saved separately from the presets, so Home bar or Full bar, then Custom, brings them back on every phone (also after a reload); editing on a preset starts a new Custom from that preset, replacing the old one; an emptied list never overwrites the saved Custom list (code complete and reviewed; browser test pending, see below)
 - [x] Judge only: every phone in the lobby (host included) has a Judge Only button; the first tap shows a random mocking line with its confirm label and a "Fine, I'll mix" back-out (reverts after ~5 s); confirming puts the player in no heat so they judge every heat; "Mix after all" switches back with no mocking; judge-only players show a "judging" tag on every phone; the choice locks at Start and is kept across New game; Start needs at least 2 people mixing (code complete and reviewed; browser test pending, see below)
 - [x] Invite link shows Join only: when `?room=` holds a valid code the home screen hides Create room and the "or" divider, makes "Join room CODE" the main button, and shows a small "Start my own room instead" button that restores the normal home screen; createRoom() refuses while the invite view is active. Fixes guests tapping Create room and ending up hosting their own room (`node --check app.js` passes; reviewer ran: no bugs, view toggle folded into one helper; browser test pending, see below)
+- [x] Room survives the host leaving the app: the host re-registers the same code when the broker link drops (e.g. sharing the invite from a Pixel), joiners keep retrying for about a minute, and a broker drop mid-game no longer loses a phone's identity or sends players home (`node --check app.js` passes; reviewer passed; phone test pending, see below)
 - [x] Fun pass (branch story/fun-pass, not merged): bartender's card with a recipe start and a show-off move; name your drink (with dice); judges back a bartender; curveballs at half time (host can switch off); call time early; wheels hidden and big clock during mixing; no repeated spirit + theme pair; tasting notes; drum-roll reveal with confetti; water break line; awards and shareable Tonight's menu; sounds (host on, guests off by default); screen kept awake; how to play; new look and lobby layout; scrollbar fix on the game screen. Status: code complete, reviewed, browser-tested in desktop Chrome iframes only, phone tests pending.
 - [x] Unique player names and a name generator (branch story/fun-pass, not merged): a second Sam becomes Sam 2 and is told so; each tab has a private token so a reload keeps its name, role, scores, pick and Judge Only choice; the name field starts with a punny or drunken name (e.g. Smashed Panda), dice for another, remembered for 12 hours; invited guests can join in one tap. Reviewed; browser-tested in desktop Chrome iframes, phones pending.
 
@@ -58,6 +59,13 @@
 - 4 players, host and one guest judge-only, Curveballs Off, one tied heat: no curveball was sent, both judge-only phones could back a bartender, a tie counts every backer as right, co-champions screen correct, no console errors.
 - 5 players, four of them named Sam (host included): became Sam, Sam 2, sam 3, Sam 4; three Sams judged one heat and all three scores and backs counted; a mixer and a judge reloaded mid-round, typed Sam again and kept their name, role and pick; the dice gave six different names in a row; invite view shows a pre-filled name; home screen fits 320px; no console errors.
 - Not run: real phones, sound by ear, share sheet/clipboard for the menu, wake lock, iPhone Safari, reduced motion, phones narrower than 360px.
+
+## Browser run 2026-12-25 (two desktop Chrome tabs, broker drop SIMULATED by closing the socket, not phones)
+- Host reopened under the same code in under 2 s; a guest who tapped Join while the host was cut off joined automatically once the host returned, listed once.
+- A joined player stayed in the lobby after losing the broker.
+- Mid-game host drop kept the game screen, heats and spin working.
+- Editing a wrong code during retries re-enables Join.
+- Not run: a real broker drop (Pixel app switch, airplane mode), iPhone Safari.
 
 ## Not yet verified
 Desktop-tab results are in the section above; still needed on real phones: everything at ~375×667, copy/share/clipboard, iPhone Safari, vibration, backgrounding a phone, and the spirit/theme list editing checks (not run).
@@ -97,7 +105,7 @@ Desktop-tab results are in the section above; still needed on real phones: every
   8. Phone B opens the link, types a name, taps Join room: joins; address bar still shows `?room=CODE`.
   9. `?room=ABC`, `?room=ABCDEFG`, `?room=ABCDO0`, `?room=`: no pre-fill, no status, no focus; Enter in the name field with an empty code box does nothing.
   10. `?room=abc234` is accepted and shows `ABC234`.
-  11. Link to a room that doesn't exist: after joining, "No room with that code." and the home screen stays.
+  11. Link to a room that doesn't exist: after joining, it retries for about a minute ("Can't reach the room yet..."), then shows "No room with that code. Check the code, and that the host has the game open." and the home screen stays.
 - [ ] Competitor and judge roles: host + 2–4 phones via GitHub Pages (never run in a browser yet)
   1. Host alone: Start disabled, "Need at least 2 players to start". One phone joins: Start enables and the message clears. That phone leaves: Start disables again.
   2. 2 players, Start: both show "Heat 1 of 1 · You're mixing vs <other>" in gold.
@@ -203,3 +211,10 @@ Desktop-tab results are in the section above; still needed on real phones: every
   7. Phones narrower than 360px: check the game screen layout (wheels, Spin, countdown, summary card) and that nothing is cut off.
   8. iPhone Safari: tap a generated name in the name field; the whole name is selected.
   9. Close and reopen the page mid-game: the same name, role and pick come back.
+- [ ] Room survives leaving the app: Pixel host + iPhone via GitHub Pages
+  1. Reported bug, 2026-12-25: Pixel creates a room, shares the link through a messaging app, stays there 30+ s, returns; iPhone opens the link and joins.
+  2. Same, but iPhone taps Join while the Pixel is still in the messaging app: "Can't reach the room yet..." shows, then it joins by itself when the host returns within a minute.
+  3. Mid-game, host leaves for 10+ s and returns: same screen, roles and voting still work.
+  4. Host airplane mode on/off in the lobby: "Reconnecting the room..." then the player count returns.
+  5. iPhone player backgrounds and returns: not sent to the home screen.
+  6. If Android closes the host tab entirely the room is lost: known limit.
