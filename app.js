@@ -64,6 +64,11 @@ const WHEELS_LABELS = { home: 'Home bar', full: 'Full bar', custom: 'Custom' };
 const CURVEBALLS_STORAGE_KEY = 'wheel-of-pour-tune.curveballs';
 
 let peer = null;
+// This phone's PeerJS id, kept because peer.id goes null whenever the broker link drops.
+let myPeerId = null;
+// Host: true once the room has opened; roomReconnecting while the broker has lost it.
+let hostOpened = false;
+let roomReconnecting = false;
 let isHost = false;
 let myName = '';
 let roomCode = '';
@@ -171,7 +176,8 @@ function renderPlayers(players) {
     }
     list.appendChild(li);
   }
-  setStatus('lobby-status', `${players.length} player${players.length === 1 ? '' : 's'} in the room`);
+  const count = `${players.length} player${players.length === 1 ? '' : 's'} in the room`;
+  setStatus('lobby-status', roomReconnecting ? RECONNECTING_TEXT : count);
 }
 
 function currentPlayerList() {
@@ -817,6 +823,7 @@ function createRoom() {
   if (inviteCode) return;
   myName = cleanName($('name-input').value);
   if (!myName) return setStatus('home-status', 'Enter your name first.', true);
+  cancelJoin();
 
   isHost = true;
   fx.setRole(true);
@@ -828,6 +835,10 @@ function createRoom() {
   peer = new Peer(ID_PREFIX + roomCode);
 
   peer.on('open', () => {
+    // Fires again after every reconnect; the setup below must run only once.
+    if (hostOpened) return onRoomReopened();
+    hostOpened = true;
+    myPeerId = peer.id;
     saveName(myName);
     $('room-code').textContent = roomCode;
     showInvite(roomCode);
@@ -888,7 +899,11 @@ function createRoom() {
     });
   });
 
+  peer.on('disconnected', onRoomDisconnected);
+
   peer.on('error', (err) => {
+    // Once the room exists the code is already shared: never replace it, just let the retry run.
+    if (hostOpened) return console.warn('room connection error', err.type);
     $('btn-create').disabled = false;
     if (err.type === 'unavailable-id') {
       // Extremely unlikely with 6 random characters, but retry with a new code.
@@ -898,6 +913,73 @@ function createRoom() {
     setStatus('home-status', `Could not create room (${err.type}).`, true);
   });
 }
+
+// ---------- host: stay registered with the broker ----------
+
+// A backgrounded phone (e.g. while the host shares the invite) loses the broker socket and the
+// broker forgets the room code, so keep reconnecting under the same id for as long as the page lives.
+const RECONNECTING_TEXT = 'Reconnecting the room...';
+const RECONNECT_MIN_MS = 1000;
+const RECONNECT_MAX_MS = 10000;
+const RECONNECT_TIMEOUT_MS = 8000; // a reconnect that has not opened by now is retried
+const STALE_HIDDEN_MS = 5000; // hidden longer than this: the socket may look open but be dead
+
+let reconnectDelay = RECONNECT_MIN_MS;
+let reconnectTimer = null; // the one pending retry
+let reconnectWatchdog = null;
+let hiddenAt = null;
+
+function onRoomDisconnected() {
+  if (!hostOpened) return;
+  clearTimeout(reconnectWatchdog);
+  roomReconnecting = true;
+  setStatus('lobby-status', RECONNECTING_TEXT);
+  if (reconnectTimer !== null) return;
+  reconnectTimer = setTimeout(reconnectRoom, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+}
+
+function reconnectRoom() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (!hostOpened || peer.destroyed || !peer.disconnected) return;
+  peer.reconnect();
+  // The socket can hang, or the broker can resume the old session without sending 'open'.
+  // disconnect() emits 'disconnected', which schedules a fresh try.
+  reconnectWatchdog = setTimeout(() => { if (!peer.open) peer.disconnect(); }, RECONNECT_TIMEOUT_MS);
+}
+
+// Only the 'open' of a reconnect: clear the notice, touch nothing else.
+function onRoomReopened() {
+  clearTimeout(reconnectWatchdog);
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectDelay = RECONNECT_MIN_MS;
+  roomReconnecting = false;
+  renderPlayers(currentPlayerList());
+}
+
+// The page is back (visible, restored or online): don't wait out the backoff.
+function wakeRoom(stale) {
+  if (!hostOpened || peer.destroyed) return;
+  reconnectDelay = RECONNECT_MIN_MS;
+  if (peer.disconnected) return reconnectRoom();
+  // Drop a possibly dead socket. 'disconnected' schedules the single retry about 1s later,
+  // which also gives the broker time to see the close before we register again.
+  if (stale) peer.disconnect();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+    return;
+  }
+  const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+  hiddenAt = null;
+  wakeRoom(away > STALE_HIDDEN_MS);
+});
+window.addEventListener('pageshow', () => wakeRoom(false));
+window.addEventListener('online', () => wakeRoom(true)); // new network: the old socket is dead
 
 // ---------- connection watch ----------
 
@@ -927,125 +1009,203 @@ function watchConnection(conn, onDead) {
 
 // ---------- player ----------
 
+// The host may just be in their messaging app (they shared the link from there), so keep trying.
+const JOIN_WINDOW_MS = 60000;
+const JOIN_RETRY_MS = 3000;
+const JOIN_TIMEOUT_MS = 10000; // a connection that never opens counts as a failed attempt
+const JOIN_WAITING_TEXT = "Can't reach the room yet. Ask the host to open the game on their phone. Still trying...";
+const JOIN_FAILED_TEXT = 'No room with that code. Check the code, and that the host has the game open.';
+// Errors that retrying cannot fix.
+const JOIN_FATAL_ERRORS = ['browser-incompatible', 'invalid-id', 'invalid-key', 'ssl-unavailable'];
+
+let pendingJoin = null; // { code, deadline, conn, timer } until joined, failed or cancelled
+
 function joinRoom() {
   myName = cleanName($('name-input').value);
   const code = $('code-input').value.trim().toUpperCase();
   if (!myName) return setStatus('home-status', 'Enter your name first.', true);
   if (code.length !== CODE_LENGTH) return setStatus('home-status', 'Room codes have 6 characters.', true);
 
+  cancelJoin();
   isHost = false;
   fx.setRole(false);
   roomCode = code;
   setStatus('home-status', 'Joining...');
   $('btn-join').disabled = true;
+  $('btn-create').disabled = false; // joining abandons a room that was still being created
 
-  peer = new Peer();
+  pendingJoin = { code, deadline: Date.now() + JOIN_WINDOW_MS, conn: null, timer: null };
+  startJoinAttempt(pendingJoin);
+}
 
-  peer.on('open', () => {
-    hostConn = peer.connect(ID_PREFIX + code, { reliable: true });
+// One try: reuse the Peer while its broker link is good, otherwise make a new one.
+function startJoinAttempt(join) {
+  join.timer = setTimeout(() => failJoinAttempt(join), JOIN_TIMEOUT_MS);
+  if (peer && peer.open && !peer.disconnected) return connectToHost(join);
+  dropPeer();
+  peer = createJoinPeer();
+}
 
-    hostConn.on('open', () => {
-      hostConn.send({ type: 'join', name: myName, token: getToken() });
-      saveName(myName);
-      $('room-code').textContent = code;
-      showInvite(code);
-      buildPanels();
-      showScreen('screen-lobby');
-    });
+// Events from an abandoned peer are ignored; so are all of them once we have joined, because
+// the connection to the host does not need the broker.
+function createJoinPeer() {
+  const p = new Peer();
+  p.on('open', (id) => {
+    if (p !== peer || !pendingJoin) return;
+    myPeerId = id;
+    connectToHost(pendingJoin);
+  });
+  p.on('error', (err) => {
+    if (p !== peer || !pendingJoin) return;
+    if (JOIN_FATAL_ERRORS.includes(err.type)) return endJoin(`Could not join (${err.type}).`);
+    failJoinAttempt(pendingJoin);
+  });
+  return p;
+}
 
-    hostConn.on('data', (msg) => {
-      if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'welcome') {
-        onWelcome(msg);
-      } else if (msg.type === 'lobby' && Array.isArray(msg.players)) {
-        renderPlayers(msg.players);
-        syncJudgeOnlyFromLobby(msg);
-      } else if (msg.type === 'list') {
-        const cfg = listById(msg.list);
-        if (cfg && isValidLobbyItems(msg.items)) {
-          renderReadOnlyList(panels.get(cfg.id).body, msg.items);
-          updateSummary(cfg, msg.items);
-        }
-      } else if (msg.type === 'settings') {
-        if (isValidRoundSec(msg.roundSec)) showRoundTime(msg.roundSec);
-        if (isValidWheels(msg.wheels)) showWheels(msg.wheels);
-        if (typeof msg.curveballs === 'boolean') showCurveballsSetting(msg.curveballs);
-      } else if (msg.type === 'drinkNames') {
-        onDrinkNamesMessage(msg);
-      } else if (msg.type === 'timer') {
-        onTimerMessage(msg);
-      } else if (msg.type === 'start') {
-        const lists = parseLists(msg.lists, false);
-        if (!lists) return;
-        const heats = parseHeats(msg.heats, msg.heat);
-        if (!heats) return;
-        game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
-        game.started = true;
-        game.playerCount = parsePlayerCount(msg.playerCount);
-        clearJudgeArm();
-        renderJudgeControl();
-        game.lists = lists;
-        game.heats = heats;
-        game.heat = msg.heat;
-        game.final = false;
-        resetVoting();
-        fx.keepAwake(true);
-        showGame();
-      } else if (msg.type === 'scoresAck') {
-        onScoresAck(msg);
-      } else if (msg.type === 'voting') {
-        onVotingMessage(msg);
-      } else if (msg.type === 'reveal') {
-        onRevealMessage(msg);
-      } else if (msg.type === 'spin') {
-        onSpinMessage(msg);
-      } else if (msg.type === 'heats') {
-        const round = parseRound(msg);
-        if (!round || !game.started) return;
-        applyRound(round);
-        renderRole();
-        renderMixExtras();
-      } else if (msg.type === 'round') {
-        const round = parseRound(msg);
-        if (!round || !game.started) return;
-        applyRound(round);
-        resetHeatState();
-        setStatus('vote-status', '');
-        showGame();
-      } else if (msg.type === 'champion') {
-        const champion = parseChampion(msg);
-        if (!champion || !game.started) return;
-        game.phase = 'done';
-        game.champion = champion;
-        showChampion(true);
-      } else if (msg.type === 'lobby-return') {
-        resetGame();
-        showScreen('screen-lobby');
-      } else if (msg.type === 'state') {
-        applyState(msg);
+function connectToHost(join) {
+  const conn = peer.connect(ID_PREFIX + join.code, { reliable: true });
+  join.conn = conn;
+  conn.on('open', () => {
+    if (join === pendingJoin && join.conn === conn) finishJoin(join, conn);
+  });
+}
+
+function failJoinAttempt(join) {
+  if (join !== pendingJoin) return;
+  clearTimeout(join.timer);
+  closeJoinConn(join);
+  if (Date.now() + JOIN_RETRY_MS >= join.deadline) return endJoin(JOIN_FAILED_TEXT);
+  setStatus('home-status', JOIN_WAITING_TEXT);
+  join.timer = setTimeout(() => startJoinAttempt(join), JOIN_RETRY_MS);
+}
+
+// Closing also stops a late 'open' on this connection from sending a second join.
+function closeJoinConn(join) {
+  const conn = join.conn;
+  join.conn = null;
+  if (conn) conn.close();
+}
+
+function dropPeer() {
+  const old = peer;
+  peer = null;
+  if (old) old.destroy();
+}
+
+// Stop a join in progress (also when the user creates a room instead).
+function cancelJoin() {
+  const join = pendingJoin;
+  if (!join) return;
+  pendingJoin = null;
+  clearTimeout(join.timer);
+  closeJoinConn(join);
+  dropPeer();
+  $('btn-join').disabled = false;
+}
+
+function endJoin(message) {
+  cancelJoin();
+  setStatus('home-status', message, true);
+}
+
+function finishJoin(join, conn) {
+  pendingJoin = null;
+  clearTimeout(join.timer);
+  hostConn = conn;
+  wireHostConn(conn);
+  conn.send({ type: 'join', name: myName, token: getToken() });
+  saveName(myName);
+  $('room-code').textContent = join.code;
+  showInvite(join.code);
+  buildPanels();
+  showScreen('screen-lobby');
+}
+
+// Player: handle everything the host sends, and notice if the host goes away.
+function wireHostConn(conn) {
+  conn.on('data', (msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'welcome') {
+      onWelcome(msg);
+    } else if (msg.type === 'lobby' && Array.isArray(msg.players)) {
+      renderPlayers(msg.players);
+      syncJudgeOnlyFromLobby(msg);
+    } else if (msg.type === 'list') {
+      const cfg = listById(msg.list);
+      if (cfg && isValidLobbyItems(msg.items)) {
+        renderReadOnlyList(panels.get(cfg.id).body, msg.items);
+        updateSummary(cfg, msg.items);
       }
-    });
-
-    const onHostGone = () => {
-      setStatus('lobby-status', 'Disconnected from the host.', true);
-      setStatus('game-status', 'Disconnected from the host.', true);
-    };
-    hostConn.on('close', onHostGone);
-    // PeerJS never emits 'close' when the host vanishes without a goodbye.
-    watchConnection(hostConn, () => {
-      hostConn.close();
-      onHostGone();
-    });
+    } else if (msg.type === 'settings') {
+      if (isValidRoundSec(msg.roundSec)) showRoundTime(msg.roundSec);
+      if (isValidWheels(msg.wheels)) showWheels(msg.wheels);
+      if (typeof msg.curveballs === 'boolean') showCurveballsSetting(msg.curveballs);
+    } else if (msg.type === 'drinkNames') {
+      onDrinkNamesMessage(msg);
+    } else if (msg.type === 'timer') {
+      onTimerMessage(msg);
+    } else if (msg.type === 'start') {
+      const lists = parseLists(msg.lists, false);
+      if (!lists) return;
+      const heats = parseHeats(msg.heats, msg.heat);
+      if (!heats) return;
+      game.roundSec = isValidRoundSec(msg.roundSec) ? msg.roundSec : DEFAULT_ROUND_MINUTES * 60;
+      game.started = true;
+      game.playerCount = parsePlayerCount(msg.playerCount);
+      clearJudgeArm();
+      renderJudgeControl();
+      game.lists = lists;
+      game.heats = heats;
+      game.heat = msg.heat;
+      game.final = false;
+      resetVoting();
+      fx.keepAwake(true);
+      showGame();
+    } else if (msg.type === 'scoresAck') {
+      onScoresAck(msg);
+    } else if (msg.type === 'voting') {
+      onVotingMessage(msg);
+    } else if (msg.type === 'reveal') {
+      onRevealMessage(msg);
+    } else if (msg.type === 'spin') {
+      onSpinMessage(msg);
+    } else if (msg.type === 'heats') {
+      const round = parseRound(msg);
+      if (!round || !game.started) return;
+      applyRound(round);
+      renderRole();
+      renderMixExtras();
+    } else if (msg.type === 'round') {
+      const round = parseRound(msg);
+      if (!round || !game.started) return;
+      applyRound(round);
+      resetHeatState();
+      setStatus('vote-status', '');
+      showGame();
+    } else if (msg.type === 'champion') {
+      const champion = parseChampion(msg);
+      if (!champion || !game.started) return;
+      game.phase = 'done';
+      game.champion = champion;
+      showChampion(true);
+    } else if (msg.type === 'lobby-return') {
+      resetGame();
+      showScreen('screen-lobby');
+    } else if (msg.type === 'state') {
+      applyState(msg);
+    }
   });
 
-  peer.on('error', (err) => {
-    $('btn-join').disabled = false;
-    if (err.type === 'peer-unavailable') {
-      setStatus('home-status', 'No room with that code.', true);
-    } else {
-      setStatus('home-status', `Could not join (${err.type}).`, true);
-    }
-    showScreen('screen-home');
+  const onHostGone = () => {
+    setStatus('lobby-status', 'Disconnected from the host.', true);
+    setStatus('game-status', 'Disconnected from the host.', true);
+  };
+  conn.on('close', onHostGone);
+  // PeerJS never emits 'close' when the host vanishes without a goodbye.
+  watchConnection(conn, () => {
+    conn.close();
+    onHostGone();
   });
 }
 
@@ -1078,7 +1238,7 @@ function applyState(msg) {
   // showGame() resets the per-heat state: restore what the host remembers for us.
   const heatLen = round.heats[round.heat].length;
   myDrinkName = typeof msg.myDrinkName === 'string' ? cleanDrinkName(msg.myDrinkName) : '';
-  const mixing = round.heats[round.heat].some((p) => p.id === peer.id);
+  const mixing = round.heats[round.heat].some((p) => p.id === myPeerId);
   myBack = !mixing && Number.isInteger(msg.myBack) && msg.myBack >= 0 && msg.myBack < heatLen ? msg.myBack : null;
   shownNames = msg.phase === 'voting' || msg.phase === 'revealed' ? parseNames(msg.drinkNames, heatLen) : null;
   applyTimerState(msg.timer);
@@ -1090,7 +1250,7 @@ function applyState(msg) {
   // Voting or revealed: land on the vote screen (own earlier scores pre-filled).
   if (msg.phase === 'voting') {
     game.phase = 'voting';
-    const mine = parseScores(msg.myScores, judgeDrinks(peer.id));
+    const mine = parseScores(msg.myScores, judgeDrinks(myPeerId));
     if (mine) {
       for (const s of mine) voteDraft.set(s.drink, { taste: s.taste, theme: s.theme, presentation: s.presentation, notes: s.notes });
       scoresSent = true;
@@ -1125,7 +1285,7 @@ function startGame() {
   game.spinCount = 0;
   // Judge-only players (host included) sit in no heat, so they judge every heat.
   const mixers = [...guests].filter(([, g]) => g.judgeOnly !== true).map(([id, g]) => ({ id, name: g.name }));
-  if (!myJudgeOnly) mixers.unshift({ id: peer.id, name: myName });
+  if (!myJudgeOnly) mixers.unshift({ id: myPeerId, name: myName });
   game.heats = buildHeats(mixers);
   game.playerCount = guests.size + 1; // everyone in the room, judge-only included
   clearJudgeArm();
@@ -1562,8 +1722,8 @@ function pickFinalists(winners) {
 // Returns true if an entry was rebound. Two players with the exact same name is an accepted edge case.
 function rebindHeatEntry(newId, name) {
   if (game.heats.some((h) => h.some((p) => p.id === newId))) return false;
-  const connected = (id) => id === peer.id || (guests.has(id) && id !== newId && guests.get(id).conn.open);
-  const entries = game.heats.flat().filter((p) => p.name === name && p.id !== peer.id);
+  const connected = (id) => id === myPeerId || (guests.has(id) && id !== newId && guests.get(id).conn.open);
+  const entries = game.heats.flat().filter((p) => p.name === name && p.id !== myPeerId);
   // Only an entry nobody is connected as. A phone we know by token is rebound in onGuestJoin; an open
   // connection is never stolen (it would let a second Sam take the first one's role).
   const entry = entries.find((p) => !connected(p.id));
@@ -1579,7 +1739,7 @@ function rebindHeatEntry(newId, name) {
 // Written to every .role-line (game screen and vote screen).
 function renderRole() {
   const heat = game.heats[game.heat];
-  const myId = peer && peer.id;
+  const myId = myPeerId;
   const mixing = !!heat && heat.some((p) => p.id === myId);
   let text = '';
   if (heat) {
@@ -1831,7 +1991,7 @@ function onRevealMessage(msg) {
 
 function showVote() {
   renderRole();
-  myDrinks = judgeDrinks(peer.id);
+  myDrinks = judgeDrinks(myPeerId);
   buildVoteCards();
   renderVote();
   showScreen('screen-vote');
@@ -1933,7 +2093,7 @@ function submitVote() {
     return { drink: d, taste: s.taste, theme: s.theme, presentation: s.presentation, notes: (s.notes || []).slice() };
   });
   if (isHost) {
-    if (!acceptScores(peer.id, myName, game.heat, scores)) return;
+    if (!acceptScores(myPeerId, myName, game.heat, scores)) return;
   } else {
     if (!hostConn || !hostConn.open) return setStatus('vote-status', 'Not connected to the host.', true);
     hostConn.send({ type: 'scores', heat: game.heat, scores });
@@ -1965,7 +2125,7 @@ function onScoresAck(msg) {
 // Host: "N of M judges in" over the connected judges (host included if eligible).
 function updateVoteProgress() {
   if (!isHost || !game.started || game.phase !== 'voting') return;
-  const phones = [{ id: peer.id, name: myName }, ...[...guests].filter(([, g]) => g.conn.open).map(([id, g]) => ({ id, name: g.name }))];
+  const phones = [{ id: myPeerId, name: myName }, ...[...guests].filter(([, g]) => g.conn.open).map(([id, g]) => ({ id, name: g.name }))];
   const judges = phones.filter((p) => judgeDrinks(p.id).length > 0);
   const done = judges.filter((p) => game.votes[p.name]).length;
   $('vote-progress').textContent = `${done} of ${judges.length} judges in`;
@@ -2204,7 +2364,7 @@ let nameTimer = null;
 
 function isMixing() {
   const heat = game.heats[game.heat];
-  return !!heat && !!peer && heat.some((p) => p.id === peer.id);
+  return !!heat && !!myPeerId && heat.some((p) => p.id === myPeerId);
 }
 
 function cleanDrinkName(raw) {
@@ -2283,7 +2443,7 @@ function sendMyDrinkName() {
   nameTimer = null;
   if (!game.started || !isMixing() || (game.phase !== 'wheels' && game.phase !== 'voting')) return;
   const name = cleanDrinkName(myDrinkName);
-  if (isHost) acceptDrinkName(peer.id, game.heat, name);
+  if (isHost) acceptDrinkName(myPeerId, game.heat, name);
   else if (hostConn && hostConn.open) hostConn.send({ type: 'drinkName', heat: game.heat, name });
 }
 
@@ -2313,7 +2473,7 @@ function acceptBack(senderId, name, heat, drink) {
 function onBackClick(drink) {
   if (isMixing() || game.phase !== 'wheels' || !landed || spinning) return;
   if (isHost) {
-    if (!acceptBack(peer.id, myName, game.heat, drink)) return;
+    if (!acceptBack(myPeerId, myName, game.heat, drink)) return;
   } else {
     if (!hostConn || !hostConn.open) return;
     hostConn.send({ type: 'back', heat: game.heat, drink });
@@ -2360,7 +2520,7 @@ function renderCard() {
 // Game screen: what mixers and judges see once the wheels have landed.
 function renderMixExtras() {
   const heat = game.heats[game.heat];
-  const ready = game.started && !!heat && !!peer && landed && !spinning && game.phase === 'wheels';
+  const ready = game.started && !!heat && !!myPeerId && landed && !spinning && game.phase === 'wheels';
   const mixing = ready && isMixing();
   const judging = ready && !isMixing();
   $('card-box').classList.toggle('hidden', !mixing);
@@ -2776,7 +2936,10 @@ $('btn-copy').addEventListener('click', copyInvite);
 $('btn-share').addEventListener('click', shareInvite);
 $('btn-create').addEventListener('click', createRoom);
 $('btn-join').addEventListener('click', joinRoom);
+// Correcting a mistyped code stops the retries for the old one.
+$('code-input').addEventListener('input', () => { if (pendingJoin) { cancelJoin(); setStatus('home-status', ''); } });
 $('btn-own-room').addEventListener('click', () => {
+  cancelJoin();
   setInviteView(null);
   setStatus('home-status', '');
 });
