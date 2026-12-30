@@ -9,13 +9,16 @@ const CODE_LENGTH = 6;
 
 // A list wheel is described by a config. LISTS is the order of the wheels in a game:
 // the order in LISTS is the spin order. Nothing else in this file names a specific list.
-// In each config, `defaults` is the Home bar preset, `intermediateBar` the Intermediate bar preset and `fullBar` the Full bar preset.
+// In each config, `defaults` is the Home bar preset, `intermediateBar` the Intermediate bar preset, `fullBar` the Full bar preset
+// and `characterBar` the Drink the Part preset. `presetLabels[choice]` replaces title/noun/summaryLabel
+// while that Wheels choice is selected (see applyLabels).
 const SPIRIT_LIST = {
   id: 'spirit',
   title: 'Spirits',
   noun: 'spirit',
   summaryLabel: 'Spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
+  presetLabels: { character: { title: 'Characters', noun: 'character', summaryLabel: 'Character' } },
   defaults: ['Vodka', 'Rum', 'Tequila', 'Whiskey'],
   intermediateBar: [
     'Vodka',
@@ -35,6 +38,14 @@ const SPIRIT_LIST = {
     'Amaro (Montenegro, Averna, Nonino, Cynar)',
     'Wild card',
   ],
+  characterBar: [
+    'Bond villain (icy, expensive, menacing)',
+    'Bitter ex (crashing your wedding: bitter, salty)',
+    'Old pirate (rum, spice, faraway islands)',
+    'Tired Santa (cream, warm spice, needs a nap)',
+    'Pale ghost (Victorian: floral, white, ice cold)',
+    'Disco diva (1970s: pink, fruity, over the top)',
+  ],
 };
 const THEME_LIST = {
   id: 'theme',
@@ -42,6 +53,7 @@ const THEME_LIST = {
   noun: 'theme',
   summaryLabel: 'Theme',
   storageKey: 'wheel-of-pour-tune.themes',
+  presetLabels: { character: { title: 'Rules', noun: 'rule', summaryLabel: 'Rule' } },
   defaults: [
     'Citrusy (lemon, lime, orange)',
     'Tropical (pineapple, coconut, juice-forward)',
@@ -66,8 +78,19 @@ const THEME_LIST = {
     'Low-ABV (light on the booze)',
     'Color challenge (one striking colour)',
   ],
+  characterBar: [
+    'Three max (three ingredients, garnish is free)',
+    'Savoury (salt, herbs, brine or spice)',
+    'No citrus (find your sharpness elsewhere)',
+    'One colour (make it bold: drink and garnish)',
+    'Story garnish (it has to tell a tale)',
+    'Bubbles (soda, tonic or something sparkling)',
+    'Big aroma (amazing before the first sip)',
+    'Zero proof (no alcohol at all)',
+  ],
 };
 const LISTS = [SPIRIT_LIST, THEME_LIST];
+for (const cfg of LISTS) cfg.normalLabels = { title: cfg.title, noun: cfg.noun, summaryLabel: cfg.summaryLabel };
 const SPIN_DURATION_MS = 4000;
 const MIN_PLAYERS = 2;
 
@@ -76,9 +99,9 @@ const ROUND_MINUTES_OPTIONS = [2, 3, 4, 5, 6, 8, 10];
 const DEFAULT_ROUND_MINUTES = 5;
 const ROUND_STORAGE_KEY = 'wheel-of-pour-tune.roundMinutes';
 const WHEELS_STORAGE_KEY = 'wheel-of-pour-tune.wheels';
-const WHEELS_LABELS = { home: 'Home bar', intermediate: 'Intermediate bar', full: 'Full bar', custom: 'Custom' };
+const WHEELS_LABELS = { home: 'Home bar', intermediate: 'Intermediate bar', full: 'Full bar', character: 'Drink the Part', custom: 'Custom' };
 // Preset name -> the list config key holding that preset's items.
-const PRESET_KEYS = { home: 'defaults', intermediate: 'intermediateBar', full: 'fullBar' };
+const PRESET_KEYS = { home: 'defaults', intermediate: 'intermediateBar', full: 'fullBar', character: 'characterBar' };
 const CURVEBALLS_STORAGE_KEY = 'wheel-of-pour-tune.curveballs';
 
 let peer = null;
@@ -138,6 +161,7 @@ let lobbyCurveballs = true;
 
 // Everyone: the wheels (list id -> wheel) and the spin sequence currently shown.
 const wheels = new Map();
+const wheelCaptions = new Map(); // list id -> the caption above its wheel
 let currentSpinId = null; // spinId of the running/last sequence; null after a reset
 let sequenceTimers = []; // pending per-wheel start timeouts of the running sequence
 let spinning = false; // true until the LAST wheel lands
@@ -319,9 +343,30 @@ function buildPanels() {
 // "Themes · 4 themes"; marked invalid (host) so a problem shows while the panel is closed.
 function updateSummary(cfg, items, invalid = false) {
   const p = panels.get(cfg.id);
+  p.items = items; // kept so applyLabels can redraw the line
+  p.invalid = invalid;
   const n = items ? items.length : 0;
   p.summary.textContent = items ? `${cfg.title} \u00b7 ${n} ${cfg.noun}${n === 1 ? '' : 's'}` : cfg.title;
   p.summary.classList.toggle('invalid', invalid);
+}
+
+// Apply the labels for a Wheels choice and refresh the text already on screen. Editor rows are not
+// rebuilt and nothing is re-broadcast, so it is safe to call while the host is typing in a row.
+function applyLabels(choice) {
+  for (const cfg of LISTS) {
+    Object.assign(cfg, (cfg.presetLabels && cfg.presetLabels[choice]) || cfg.normalLabels);
+    const caption = wheelCaptions.get(cfg.id);
+    if (caption) caption.textContent = cfg.title;
+    const editor = editors.get(cfg.id);
+    if (editor) {
+      // The validation message names the noun, so keep the host's lobby state in step.
+      const validation = editor.relabel();
+      if (lobby.has(cfg.id)) lobby.get(cfg.id).validation = validation;
+    }
+    const p = panels.get(cfg.id);
+    if (p) updateSummary(cfg, p.items, p.invalid);
+  }
+  if (editors.size > 0) updateStartState();
 }
 
 // ---------- list + wheel (shared by host and players) ----------
@@ -431,6 +476,7 @@ function buildWheels() {
     const caption = document.createElement('p');
     caption.className = 'wheel-caption';
     caption.textContent = cfg.title;
+    wheelCaptions.set(cfg.id, caption);
     const box = document.createElement('div');
     col.append(caption, box);
     root.appendChild(col);
@@ -1356,7 +1402,7 @@ function setupRoundTimeHost() {
   $('round-view').classList.add('hidden');
 }
 
-// ---------- wheels selector (Home bar / Intermediate bar / Full bar / Custom) ----------
+// ---------- wheels selector (Home bar / Intermediate bar / Full bar / Drink the Part / Custom) ----------
 
 // The host's Custom lists live under cfg.storageKey + '.custom', apart from the per-list keys
 // (which hold whatever is shown). While the choice is Custom, every change is saved there too.
@@ -1401,6 +1447,7 @@ function isValidWheels(w) {
 // Players: read-only line.
 function showWheels(w) {
   lobbyWheels = w;
+  applyLabels(w);
   $('wheels-view').textContent = `Wheels: ${WHEELS_LABELS[w]}`;
 }
 
@@ -1434,6 +1481,7 @@ function initialWheels() {
 
 function setWheels(w, broadcast) {
   lobbyWheels = w;
+  applyLabels(w);
   $('wheels-select').value = w;
   try { localStorage.setItem(WHEELS_STORAGE_KEY, w); } catch (e) { /* ignore */ }
   if (broadcast) sendToGuests(settingsMessage());

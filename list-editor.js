@@ -1,7 +1,8 @@
 // Reusable list editor (host) and read-only list (players).
 //
 // A list is described by a config object:
-//   { id, title, noun, storageKey, defaults: [...], intermediateBar: [...], fullBar: [...] }
+//   { id, title, noun, storageKey, defaults: [...], intermediateBar: [...], fullBar: [...], characterBar: [...] }
+// title and noun may change while the editor is open; call relabel() afterwards.
 // Plain globals, no modules. Do not render user text with innerHTML.
 
 const LIST_MIN = 2;
@@ -69,7 +70,8 @@ function listEl(tag, className, text) {
 // Host editor. opts.showTitle (default true) renders the list title heading.
 // opts.onChange(items, validation) fires on creation and on every change.
 // opts.onEdit() fires only on user edits (typing, remove, add), not on creation or setItems.
-// Returns { getItems(), setItems(items) } where getItems() is the cleaned list.
+// Returns { getItems(), setItems(items), relabel() } where getItems() is the cleaned list and relabel()
+// redraws the text built from config.title/noun (no save, no callbacks) and returns the validation.
 function createListEditor(container, config, opts = {}) {
   const onChange = opts.onChange || (() => {});
   const onEdit = opts.onEdit || (() => {});
@@ -82,17 +84,24 @@ function createListEditor(container, config, opts = {}) {
   const msgEl = listEl('p', 'status editor-msg');
   const actions = listEl('div', 'editor-actions');
   actions.append(addBtn);
-  if (opts.showTitle !== false) container.append(listEl('h3', null, config.title));
+  const heading = opts.showTitle !== false ? listEl('h3', null, config.title) : null;
+  if (heading) container.append(heading);
   container.append(rowsEl, actions, countEl, msgEl);
 
   const getItems = () => cleanList(rows);
 
-  function refresh(save) {
-    const items = getItems();
+  // Count and message under the rows; returns the validation.
+  function paintStatus(items) {
     const v = validateList(items, config.noun);
     countEl.textContent = `${items.length} ${config.noun}${items.length === 1 ? '' : 's'}`;
     msgEl.textContent = v.ok ? v.hint : v.error;
     msgEl.classList.toggle('error', !v.ok);
+    return v;
+  }
+
+  function refresh(save) {
+    const items = getItems();
+    const v = paintStatus(items);
     addBtn.disabled = rows.length >= LIST_ROWS_MAX;
     if (save) saveList(config, items);
     onChange(items, v);
@@ -143,9 +152,19 @@ function createListEditor(container, config, opts = {}) {
     refresh(true);
   }
 
+  function relabel() {
+    addBtn.textContent = `Add ${config.noun}`;
+    if (heading) heading.textContent = config.title;
+    rowsEl.querySelectorAll('.editor-row').forEach((row, i) => {
+      row.querySelector('input').setAttribute('aria-label', `${config.noun} ${i + 1}`);
+      row.querySelector('button').setAttribute('aria-label', `Remove ${config.noun} ${i + 1}`);
+    });
+    return paintStatus(getItems());
+  }
+
   renderRows();
   refresh(false);
-  return { getItems, setItems };
+  return { getItems, setItems, relabel };
 }
 
 // Player view: a read-only list. Safe for arbitrary text (textContent only).
