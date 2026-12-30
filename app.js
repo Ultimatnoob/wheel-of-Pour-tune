@@ -1829,7 +1829,7 @@ function renderRole() {
 
 const SCORE_CATS = [
   { key: 'taste', label: 'Taste (\u00d72)' },
-  { key: 'theme', label: 'Theme' },
+  { key: 'theme', label: 'Fits the brief' },
   { key: 'presentation', label: 'Presentation' },
 ];
 
@@ -2247,7 +2247,7 @@ function fillResultDetails(card, r) {
   if (r.judges <= 0) return;
   const detail = document.createElement('p');
   detail.className = 'result-detail';
-  detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Theme ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)}`;
+  detail.textContent = `Taste ${r.taste.toFixed(1)} \u00b7 Fits the brief ${r.theme.toFixed(1)} \u00b7 Presentation ${r.presentation.toFixed(1)}`;
   card.appendChild(detail);
   const judges = document.createElement('p');
   judges.className = 'result-detail';
@@ -2694,7 +2694,7 @@ function buildAwards(heats, results) {
   const p = top(scored, (r) => r.presentation);
   add('Best Dressed', p, p ? `${p.best.toFixed(1)} Presentation average` : '');
   const th = top(scored, (r) => r.theme);
-  add('On the Nose', th, th ? `${th.best.toFixed(1)} Theme average` : '');
+  add('On the Nose', th, th ? `${th.best.toFixed(1)} Fits the brief average` : '');
   const nose = top([...correct].map(([name, n]) => ({ name, n })), (e) => e.n);
   if (nose && nose.best >= 1) add('Sharpest Nose', nose, `${nose.best} right call${nose.best === 1 ? '' : 's'}`);
   return awards;
