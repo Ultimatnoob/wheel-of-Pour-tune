@@ -131,6 +131,43 @@ const SPIRIT_STARTS = {
     method: 'Build over ice in a big glass',
     showoff: '',
   },
+  // Drink the Part characters: no citrus and at most three ingredients, so they fit every rule.
+  'bond villain': {
+    name: 'The Cold Stare',
+    pour: '2\u00bd parts gin or vodka, \u00bd part dry vermouth',
+    method: 'Stir over ice for 30 seconds, strain into a frozen glass',
+    showoff: '',
+  },
+  'bitter ex': {
+    name: 'I Object',
+    pour: '1 part gin, 1 part Cynar or other bitter liqueur, 1 part sweet vermouth',
+    method: 'Stir over ice, strain over fresh ice',
+    showoff: '',
+  },
+  'old pirate': {
+    name: 'Shore Leave',
+    pour: '2 parts dark or spiced rum, 4 parts ginger beer',
+    method: 'Build over ice, rum last so it floats',
+    showoff: '',
+  },
+  'tired santa': {
+    name: 'Milk and Cookies',
+    pour: '2 parts dark rum or brandy, 1 part cream, \u00bd part maple syrup',
+    method: 'Shake hard with ice, strain',
+    showoff: '',
+  },
+  'pale ghost': {
+    name: 'The Widow\u2019s Draught',
+    pour: '2 parts gin, 1 part elderflower liqueur or cordial, 1 part cream',
+    method: 'Shake hard with ice, strain into a chilled glass',
+    showoff: '',
+  },
+  'disco diva': {
+    name: 'Glitterball',
+    pour: '2 parts vodka, 1 part peach schnapps, 3 parts cranberry juice',
+    method: 'Build over plenty of ice',
+    showoff: '',
+  },
 };
 
 const GENERIC_START = {
@@ -155,6 +192,14 @@ const THEME_STEERS = {
   'color challenge': { easy: 'Pick one colour and commit: drink, garnish and glass.', showoff: 'Layer it: pour the heaviest liquid first, the rest over a spoon' },
   highball: { easy: 'Tall glass, lots of ice, and top it with something fizzy.', showoff: 'Chill the glass and the mixer, then pour the bubbles slowly down the side' },
   'herb garden': { easy: 'Add mint, basil, rosemary or cucumber, and press the herbs gently.', showoff: 'Slap the herb sprig between your palms before it goes in as garnish' },
+  'three max': { easy: 'Stick to three ingredients; the garnish is free.', showoff: 'Spend the free garnish on something that adds flavour as well as looks' },
+  savoury: { easy: 'Add a pinch of salt, a herb, a splash of brine or a little spice.', showoff: 'Rim the glass with salt and cracked pepper' },
+  'no citrus': { easy: 'Get your sharpness from vinegar, a shrub or tart juice like cranberry.', showoff: 'Make a quick shrub with berries, sugar and a splash of vinegar' },
+  'one colour': { easy: 'Pick one bold colour and match the drink and garnish to it.', showoff: 'Serve it in matching glassware so the whole thing reads as one block of colour' },
+  'story garnish': { easy: 'Choose a garnish that says something about your character.', showoff: 'Build a tiny scene on the rim and narrate it as you serve' },
+  bubbles: { easy: 'Top it with soda, tonic or something sparkling, and pour gently.', showoff: 'Add the bubbles at the table so the judges hear the fizz' },
+  'big aroma': { easy: 'Put something fragrant on top: fresh herbs or warm spice.', showoff: 'Toast a cinnamon stick or rosemary sprig just before you serve' },
+  'zero proof': { easy: 'Swap every alcoholic part for strong cold tea, juice or an alcohol-free spirit.', showoff: 'Brew the tea extra strong or smoky to give the drink some bite' },
 };
 
 const GENERIC_STEER = {
@@ -167,6 +212,13 @@ const SPIRIT_FORWARD_START = {
   name: 'Old Fashioned',
   pour: '2 parts of your spirit, \u00bc part simple syrup, 2 dashes bitters',
   method: 'Stir over ice for 30 seconds',
+};
+
+// Zero proof overrides every start too: all of them contain alcohol.
+const ZERO_PROOF_START = {
+  name: 'The Sober Truth',
+  pour: '3 parts strong cold tea, 1 part fruit juice, \u00bd part honey or syrup',
+  method: 'Shake with ice, strain',
 };
 
 const SPIRIT_ALIASES = {
@@ -206,6 +258,9 @@ function bartenderCard(spiritText, themeText) {
   const steer = hasOwn(THEME_STEERS, t) ? THEME_STEERS[t] : GENERIC_STEER;
   if (t === 'spirit-forward') {
     return { name: SPIRIT_FORWARD_START.name, pour: SPIRIT_FORWARD_START.pour, method: SPIRIT_FORWARD_START.method, showoff: steer.showoff };
+  }
+  if (t === 'zero proof') {
+    return { name: ZERO_PROOF_START.name, pour: ZERO_PROOF_START.pour, method: `${sentence(ZERO_PROOF_START.method)} ${steer.easy}`, showoff: steer.showoff };
   }
   const pair = hasOwn(CARD_PAIRS, `${s}|${t}`) ? CARD_PAIRS[`${s}|${t}`] : null;
   if (pair) return { name: pair.name, pour: pair.pour, method: pair.method, showoff: pair.showoff };

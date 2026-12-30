@@ -40,6 +40,7 @@
 - [x] Fun pass (branch story/fun-pass, not merged): bartender's card with a recipe start and a show-off move; name your drink (with dice); judges back a bartender; curveballs at half time (host can switch off); call time early; wheels hidden and big clock during mixing; no repeated spirit + theme pair; tasting notes; drum-roll reveal with confetti; water break line; awards and shareable Tonight's menu; sounds (host on, guests off by default); screen kept awake; how to play; new look and lobby layout; scrollbar fix on the game screen. Status: code complete, reviewed, browser-tested in desktop Chrome iframes only, phone tests pending.
 - [x] Unique player names and a name generator (branch story/fun-pass, not merged): a second Sam becomes Sam 2 and is told so; each tab has a private token so a reload keeps its name, role, scores, pick and Judge Only choice; the name field starts with a punny or drunken name (e.g. Smashed Panda), dice for another, remembered for 12 hours; invited guests can join in one tap. Reviewed; browser-tested in desktop Chrome iframes, phones pending.
 - [x] Intermediate bar preset: the Wheels choice gains Intermediate bar between Home bar and Full bar. Spirits = Vodka, Gin, Rum (white or dark), Tequila, Whiskey (bourbon or rye), Brandy/Cognac; Themes = Sour, Tropical, Dessert, Cozy winter, Highball, Herb garden; Highball and Herb garden have their own bartender's card tips (`node --check` passes; reviewer ran: no functional bugs, theme name shortened from "Fizzy highball" to fit the wheel label; browser test pending, see below)
+- [x] Drink the Part preset: the Wheels choice gains Drink the Part between Full bar and Custom. Characters = Bond villain, Bitter ex, Old pirate, Tired Santa, Pale ghost, Disco diva; Rules = Three max, Savoury, No citrus, One colour, Story garnish, Bubbles, Big aroma, Zero proof. The wheels are labelled Characters and Rules on every phone while it is chosen; editing an entry switches to Custom and the normal labels return. Each character has its own card start and each rule its own tip; Zero proof has an alcohol-free card (`node --check` passes; card script passed on all 48 pairs; reviewer ran with a stubbed DOM: no bugs in the preset; browser test pending, see below). Known limits: a Custom list mixing "No citrus" or "Three max" with ordinary spirits can get a card that breaks the rule; the score category and awards still say "Theme"
 
 ## Next
 - Phone checks for the fun pass
@@ -225,3 +226,11 @@ Desktop-tab results are in the section above; still needed on real phones: every
   3. Edit one entry: the choice flips to Custom and the edit stays. Pick Intermediate bar: the 6 + 6 lists return.
   4. Start and Spin: both 6-slice wheels draw cleanly, no theme label is cut off, and both phones land on the same result.
   5. When Highball or Herb garden comes up, the bartender's card shows a tip that fits the theme.
+- [ ] Drink the Part: host + 1 phone via GitHub Pages (never run in a browser yet)
+  1. The host's Wheels menu reads Home bar, Intermediate bar, Full bar, Drink the Part, Custom. Pick Drink the Part: both phones show "Characters · 6 characters" and "Rules · 8 rules", and the player reads "Wheels: Drink the Part".
+  2. Reload the host and create a room: still Drink the Part with the same lists and labels.
+  3. Type in a character entry: the choice flips to Custom, labels return to Spirits/Themes on both phones, and the cursor stays in the field. Pick Drink the Part again: lists and labels return.
+  4. Start and Spin: captions read Characters and Rules, no slice label is cut off, both phones land on the same result, and the summary reads "Character: ..." and "Rule: ...".
+  5. A phone that joins mid-game shows the same captions and result.
+  6. The bartender's card suits the character and rule; Zero proof shows an alcohol-free recipe.
+  7. New game, then Home bar: labels return to Spirits and Themes.
