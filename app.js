@@ -9,7 +9,7 @@ const CODE_LENGTH = 6;
 
 // A list wheel is described by a config. LISTS is the order of the wheels in a game:
 // the order in LISTS is the spin order. Nothing else in this file names a specific list.
-// In each config, `defaults` is the Home bar preset and `fullBar` the Full bar preset.
+// In each config, `defaults` is the Home bar preset, `intermediateBar` the Intermediate bar preset and `fullBar` the Full bar preset.
 const SPIRIT_LIST = {
   id: 'spirit',
   title: 'Spirits',
@@ -17,6 +17,14 @@ const SPIRIT_LIST = {
   summaryLabel: 'Spirit',
   storageKey: 'wheel-of-pour-tune.spirits',
   defaults: ['Vodka', 'Rum', 'Tequila', 'Whiskey'],
+  intermediateBar: [
+    'Vodka',
+    'Gin',
+    'Rum (white or dark)',
+    'Tequila',
+    'Whiskey (bourbon or rye)',
+    'Brandy/Cognac',
+  ],
   fullBar: [
     'Whiskey (bourbon or rye)',
     'Gin',
@@ -40,6 +48,14 @@ const THEME_LIST = {
     'Dessert (coffee, chocolate, nut liqueurs)',
     'Cozy winter (cinnamon, apple, ginger, warm spice)',
   ],
+  intermediateBar: [
+    'Sour (spirit, citrus, sugar)',
+    'Tropical (pineapple, coconut, juice-forward)',
+    'Dessert (coffee, chocolate, nut liqueurs)',
+    'Cozy winter (cinnamon, apple, ginger, warm spice)',
+    'Highball (soda, tonic, ginger beer)',
+    'Herb garden (mint, basil, rosemary, cucumber)',
+  ],
   fullBar: [
     'Tiki (rum, falernum, tropical spice)',
     'Brunch (bubbles, juice, coffee)',
@@ -60,7 +76,9 @@ const ROUND_MINUTES_OPTIONS = [2, 3, 4, 5, 6, 8, 10];
 const DEFAULT_ROUND_MINUTES = 5;
 const ROUND_STORAGE_KEY = 'wheel-of-pour-tune.roundMinutes';
 const WHEELS_STORAGE_KEY = 'wheel-of-pour-tune.wheels';
-const WHEELS_LABELS = { home: 'Home bar', full: 'Full bar', custom: 'Custom' };
+const WHEELS_LABELS = { home: 'Home bar', intermediate: 'Intermediate bar', full: 'Full bar', custom: 'Custom' };
+// Preset name -> the list config key holding that preset's items.
+const PRESET_KEYS = { home: 'defaults', intermediate: 'intermediateBar', full: 'fullBar' };
 const CURVEBALLS_STORAGE_KEY = 'wheel-of-pour-tune.curveballs';
 
 let peer = null;
@@ -1338,7 +1356,7 @@ function setupRoundTimeHost() {
   $('round-view').classList.add('hidden');
 }
 
-// ---------- wheels selector (Home bar / Full bar / Custom) ----------
+// ---------- wheels selector (Home bar / Intermediate bar / Full bar / Custom) ----------
 
 // The host's Custom lists live under cfg.storageKey + '.custom', apart from the per-list keys
 // (which hold whatever is shown). While the choice is Custom, every change is saved there too.
@@ -1408,8 +1426,9 @@ function initialWheels() {
   try { saved = localStorage.getItem(WHEELS_STORAGE_KEY); } catch (e) { /* storage unavailable */ }
   if (saved === 'custom') return 'custom';
   const matches = (key) => LISTS.every((cfg) => sameItems(editors.get(cfg.id).getItems(), cleanList(cfg[key])));
-  if (matches('defaults')) return 'home';
-  if (matches('fullBar')) return 'full';
+  for (const preset of Object.keys(PRESET_KEYS)) {
+    if (matches(PRESET_KEYS[preset])) return preset;
+  }
   return 'custom';
 }
 
@@ -1438,7 +1457,7 @@ function setupWheelsHost() {
       if (w !== 'custom') {
         // Set the choice first so the list changes below do not look like edits.
         setWheels(w, false);
-        for (const cfg of LISTS) editors.get(cfg.id).setItems(w === 'home' ? cfg.defaults : cfg.fullBar);
+        for (const cfg of LISTS) editors.get(cfg.id).setItems(cfg[PRESET_KEYS[w]]);
       } else {
         // Restore saved Custom lists; lists without one keep what is shown and become Custom.
         setWheels(w, false);

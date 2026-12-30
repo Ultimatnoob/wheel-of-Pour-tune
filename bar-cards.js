@@ -153,6 +153,8 @@ const THEME_STEERS = {
   'spirit-forward': { easy: 'Skip the juice. Stir, don\u2019t shake.', showoff: 'Swap the juice for vermouth and stir a full 30 seconds' },
   'low-abv': { easy: 'Flip the ratio: 1 part strong to 4 parts mixer.', showoff: 'Build it on vermouth, sherry or amaro instead of a spirit' },
   'color challenge': { easy: 'Pick one colour and commit: drink, garnish and glass.', showoff: 'Layer it: pour the heaviest liquid first, the rest over a spoon' },
+  highball: { easy: 'Tall glass, lots of ice, and top it with something fizzy.', showoff: 'Chill the glass and the mixer, then pour the bubbles slowly down the side' },
+  'herb garden': { easy: 'Add mint, basil, rosemary or cucumber, and press the herbs gently.', showoff: 'Slap the herb sprig between your palms before it goes in as garnish' },
 };
 
 const GENERIC_STEER = {

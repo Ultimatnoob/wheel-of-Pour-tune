@@ -39,6 +39,7 @@
 - [x] Room survives the host leaving the app: the host re-registers the same code when the broker link drops (e.g. sharing the invite from a Pixel), joiners keep retrying for about a minute, and a broker drop mid-game no longer loses a phone's identity or sends players home (`node --check app.js` passes; reviewer passed; phone test pending, see below)
 - [x] Fun pass (branch story/fun-pass, not merged): bartender's card with a recipe start and a show-off move; name your drink (with dice); judges back a bartender; curveballs at half time (host can switch off); call time early; wheels hidden and big clock during mixing; no repeated spirit + theme pair; tasting notes; drum-roll reveal with confetti; water break line; awards and shareable Tonight's menu; sounds (host on, guests off by default); screen kept awake; how to play; new look and lobby layout; scrollbar fix on the game screen. Status: code complete, reviewed, browser-tested in desktop Chrome iframes only, phone tests pending.
 - [x] Unique player names and a name generator (branch story/fun-pass, not merged): a second Sam becomes Sam 2 and is told so; each tab has a private token so a reload keeps its name, role, scores, pick and Judge Only choice; the name field starts with a punny or drunken name (e.g. Smashed Panda), dice for another, remembered for 12 hours; invited guests can join in one tap. Reviewed; browser-tested in desktop Chrome iframes, phones pending.
+- [x] Intermediate bar preset: the Wheels choice gains Intermediate bar between Home bar and Full bar. Spirits = Vodka, Gin, Rum (white or dark), Tequila, Whiskey (bourbon or rye), Brandy/Cognac; Themes = Sour, Tropical, Dessert, Cozy winter, Highball, Herb garden; Highball and Herb garden have their own bartender's card tips (`node --check` passes; reviewer ran: no functional bugs, theme name shortened from "Fizzy highball" to fit the wheel label; browser test pending, see below)
 
 ## Next
 - Phone checks for the fun pass
@@ -218,3 +219,9 @@ Desktop-tab results are in the section above; still needed on real phones: every
   4. Host airplane mode on/off in the lobby: "Reconnecting the room..." then the player count returns.
   5. iPhone player backgrounds and returns: not sent to the home screen.
   6. If Android closes the host tab entirely the room is lost: known limit.
+- [ ] Intermediate bar: host + 1 phone via GitHub Pages (never run in a browser yet)
+  1. The host's Wheels menu reads Home bar, Intermediate bar, Full bar, Custom. Pick Intermediate bar: both phones show 6 spirits and 6 themes, and the player reads "Wheels: Intermediate bar".
+  2. Reload the host and create a room: still Intermediate bar with the same lists.
+  3. Edit one entry: the choice flips to Custom and the edit stays. Pick Intermediate bar: the 6 + 6 lists return.
+  4. Start and Spin: both 6-slice wheels draw cleanly, no theme label is cut off, and both phones land on the same result.
+  5. When Highball or Herb garden comes up, the bartender's card shows a tip that fits the theme.
